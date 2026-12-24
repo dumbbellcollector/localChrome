@@ -80,7 +80,7 @@ table! {
     TipClose => ["닫기", "Close", "閉じる", "关闭", "關閉", "Fermer", "Schließen", "Cerrar", "Chiudi"],
     TipTree => ["폴더 트리", "Folder tree", "フォルダー ツリー", "文件夹树", "資料夾樹", "Arborescence", "Ordnerbaum", "Árbol de carpetas", "Albero cartelle"],
     TipPresetAdd => ["현재 상태를 프리셋으로 저장", "Save this window as a preset", "現在の状態をプリセットとして保存", "将当前状态保存为预设", "將目前狀態儲存為預設集", "Enregistrer cette fenêtre comme préréglage", "Dieses Fenster als Vorlage speichern", "Guardar esta ventana como preajuste", "Salva questa finestra come preset"],
-    PresetWindow => ["새 창에서 열기", "Open in new window", "新しいウィンドウで開く", "在新窗口中打开", "在新視窗中開啟", "Ouvrir dans une nouvelle fenêtre", "In neuem Fenster öffnen", "Abrir en una ventana nueva", "Apri in una nuova finestra"],
+    PresetHere => ["이 창을 프리셋으로 바꾸기", "Replace this window", "このウィンドウを置き換える", "替换此窗口", "取代此視窗", "Remplacer cette fenêtre", "Dieses Fenster ersetzen", "Reemplazar esta ventana", "Sostituisci questa finestra"],
     PresetJoin => ["이 창에 추가", "Add to this window", "このウィンドウに追加", "添加到此窗口", "新增至此視窗", "Ajouter à cette fenêtre", "Zu diesem Fenster hinzufügen", "Añadir a esta ventana", "Aggiungi a questa finestra"],
     PresetSave => ["현재 상태로 덮어쓰기", "Overwrite with this window", "現在の状態で上書き", "用当前状态覆盖", "以目前狀態覆寫", "Remplacer par cette fenêtre", "Mit diesem Fenster überschreiben", "Sobrescribir con esta ventana", "Sovrascrivi con questa finestra"],
     PresetBoot => ["Windows 시작 시 열기", "Open when Windows starts", "Windows の起動時に開く", "Windows 启动时打开", "Windows 啟動時開啟", "Ouvrir au démarrage de Windows", "Beim Start von Windows öffnen", "Abrir al iniciar Windows", "Apri all'avvio di Windows"],

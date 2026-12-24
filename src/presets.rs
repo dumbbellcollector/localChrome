@@ -241,7 +241,7 @@ pub fn paint_in(i: usize, c: u32) {
 }
 
 /// Puts preset `i` in this window in place of everything open.
-pub fn open(i: usize) {
+fn open(i: usize) {
     let Some((name, st)) = LIST.with_borrow(|l| l.get(i).map(|p| (p.name.clone(), p.state.clone()))) else { return };
     if replace(st) {
         OPEN.set(name);
@@ -360,7 +360,7 @@ pub fn more(edit: bool, pt: POINT) {
     match popup(&items, pt) {
         0 => {}
         i if edit => open_card(i - 1),
-        i => open(i - 1),
+        i => new_window(i - 1),
     }
 }
 
@@ -381,7 +381,7 @@ pub fn can(id: usize) -> bool {
 pub fn act(i: usize, id: usize) {
     let Some(p) = LIST.with_borrow(|l| l.get(i).cloned()) else { return };
     match id {
-        1 => new_window(&p.name),
+        1 => open(i),
         2 => join(p.state),
         3 => {
             if let Some(state) = snapshot() {
@@ -454,9 +454,18 @@ fn change(i: usize, f: impl FnOnce(&mut Preset)) {
     save();
 }
 
-/// A window of its own for the preset, in a second localChrome, like folders given on the command line.
-fn new_window(name: &str) {
-    let started = std::env::current_exe().and_then(|exe| std::process::Command::new(exe).args([ARG, name]).spawn());
+/// Where a new window goes that would open at `at`: a step down and right of each window in the way.
+pub fn step_aside(mut at: (i32, i32), taken: &[(i32, i32)]) -> (i32, i32) {
+    while taken.iter().any(|t| (t.0 - at.0).abs() < 16 && (t.1 - at.1).abs() < 16) {
+        at = (at.0 + 32, at.1 + 32);
+    }
+    at
+}
+
+/// A window of its own for preset `i`, in a second localChrome, like folders given on the command line.
+pub fn new_window(i: usize) {
+    let Some(name) = LIST.with_borrow(|l| l.get(i).map(|p| p.name.clone())) else { return };
+    let started = std::env::current_exe().and_then(|exe| std::process::Command::new(exe).args([ARG, &name]).spawn());
     if started.is_err() {
         beep();
     }
@@ -478,6 +487,12 @@ mod tests {
             ..default_session()
         };
         Preset { name: name.into(), color: COLORS[1], boot, state }
+    }
+
+    #[test]
+    fn new_windows_do_not_cover_open_ones() {
+        assert_eq!(step_aside((60, 60), &[]), (60, 60));
+        assert_eq!(step_aside((60, 60), &[(92, 92), (60, 60), (500, 60)]), (124, 124));
     }
 
     #[test]

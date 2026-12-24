@@ -2921,7 +2921,7 @@ fn tab_menu(p: usize, t: usize, pt: POINT) {
 // preset card: the preset's name, a row of colour dots and its actions, under its label, like Chrome's tab groups
 
 const CARD_ACTS: [(usize, char, T); 6] = [
-    (1, '\u{E8A7}', T::PresetWindow),
+    (1, '\u{E8AB}', T::PresetHere),
     (2, G_ADD, T::PresetJoin),
     (3, '\u{E74E}', T::PresetSave),
     (4, '\u{E7E8}', T::PresetBoot),
@@ -3330,7 +3330,7 @@ fn run_cmd(c: Cmd, below: POINT) {
             }
             Cmd::Tree => toggle_tree(),
             Cmd::Help => open_intro(true),
-            Cmd::Preset(i) => presets::open(i),
+            Cmd::Preset(i) => presets::new_window(i),
             Cmd::PresetAdd => presets::add(),
             Cmd::PresetMore => presets::more(false, below),
         }
@@ -6331,10 +6331,10 @@ fn start_session() -> Session {
         presets::EXTRA.set(true);
         if let Some(p) = args.get(1).and_then(|name| presets::take(name)) {
             s = s.placed(p);
-            // beside the window it was opened from, not right over it
-            if let Some(w) = &mut s.window {
-                (w.0, w.1) = (w.0 + 32, w.1 + 32);
-            }
+            s.window = s.window.map(|(x, y, w, h, max)| {
+                let (x, y) = presets::step_aside((x, y), &open_windows());
+                (x, y, w, h, max)
+            });
         }
         args.clear();
     }
@@ -6352,6 +6352,22 @@ fn start_session() -> Session {
     }
     s.panes = fill_panes(s.panes);
     s
+}
+
+/// Top left corners of the localChrome windows on the screen.
+fn open_windows() -> Vec<(i32, i32)> {
+    let mut at = vec![];
+    let mut h = None;
+    unsafe {
+        while let Some(w) = FindWindowExW(None, h, w!("LocalChromeMain"), None).ok().filter(|w| !w.is_invalid()) {
+            h = Some(w);
+            let mut wp = WINDOWPLACEMENT { length: size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() };
+            if IsWindowVisible(w).as_bool() && GetWindowPlacement(w, &mut wp).is_ok() {
+                at.push((wp.rcNormalPosition.left, wp.rcNormalPosition.top));
+            }
+        }
+    }
+    at
 }
 
 /// Exactly MAX_PANES panes; the missing ones get the usual folders.
