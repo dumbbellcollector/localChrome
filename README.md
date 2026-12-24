@@ -21,6 +21,8 @@ One `explite.exe`, nothing to install. Free, with no ads.
 1. Download the `.zip` from [Releases](https://github.com/Logoib/explite/releases/latest).
 2. Unzip it wherever you like and run `explite.exe`.
 
+To have it in the Start menu and on the taskbar, install it with `explite-setup.exe` instead. It needs no administrator rights. Then right-click the explite icon on the taskbar to pin it.
+
 The exe is not code-signed, so Windows may show "Windows protected your PC" the first time. Choose **More info → Run anyway**.
 
 A short tour opens on the first run, and the `?` button at the top right brings it back.
@@ -65,6 +67,10 @@ Pick from light and dark themes in Settings. Tab corners can be round or square 
 - **The menus and icons you know**: folder views come from Windows itself, so the right-click menu is the one you already use.
 - **WSL and network folders**: type the address to open one. Register network and cloud folders in Settings to search them too; the first index takes longer the more folders there are.
 - **9 languages**: English, Korean, Japanese, Chinese (Simplified and Traditional), French, German, Spanish and Italian
+- **Presets**: `+` in the title bar saves the tabs, groups, splits and window place as a button. Click it to bring them all back. Right-click it to open in a new window, add to this window, open when Windows starts, and more.
+- **Path buttons**: click a folder's name in the address to go there, or the empty part to type. Settings can turn them off.
+- **Parent folders side by side**: right-click a layout button to open the parent folders and the current one, one per pane.
+- **Mouse back and forward buttons** move the pane under the cursor.
 
 <details>
 <summary><b>See the real window</b></summary>

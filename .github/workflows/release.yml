@@ -19,6 +19,7 @@ jobs:
           if ("v$version" -ne $env:GITHUB_REF_NAME) { throw "tag $env:GITHUB_REF_NAME, Cargo.toml $version" }
       - run: cargo test --release --locked
       - run: cargo build --release --locked
+      - run: ./installer/build.ps1
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
@@ -26,5 +27,8 @@ jobs:
           $zip = "explite-$env:GITHUB_REF_NAME.zip"
           Compress-Archive target/release/explite.exe, LICENSE, THIRD-PARTY-NOTICES.txt $zip
           "$((Get-FileHash $zip).Hash.ToLower())  $zip" | Set-Content "$zip.sha256"
-          gh release create $env:GITHUB_REF_NAME $zip "$zip.sha256" --title "explite $env:GITHUB_REF_NAME" --notes-file .github/release-notes.md
+          $setup = "explite-setup.exe"
+          Copy-Item "installer/Output/$setup" .
+          "$((Get-FileHash $setup).Hash.ToLower())  $setup" | Set-Content "$setup.sha256"
+          gh release create $env:GITHUB_REF_NAME $zip "$zip.sha256" $setup "$setup.sha256" --title "explite $env:GITHUB_REF_NAME" --notes-file .github/release-notes.md
           if ($LASTEXITCODE) { throw "gh release create failed" }

@@ -6701,6 +6701,10 @@ fn register(name: PCWSTR, proc: WNDPROC, style: WNDCLASS_STYLES) {
 fn main() -> Result<()> {
     unsafe {
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        if std::env::args().nth(1).is_some_and(|a| a == tray::QUIT) {
+            tray::quit_all();
+            return Ok(());
+        }
         let background = std::env::args().any(|a| a == tray::ARG);
         if tray::hand_over(background, std::env::args().skip(1).any(|a| a != tray::ARG)) {
             return Ok(());

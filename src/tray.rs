@@ -6,6 +6,8 @@ use windows::Win32::System::Registry::{
     HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_SZ, RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW,
 };
 
+use windows::Win32::System::Threading::{PROCESS_NAME_WIN32, QueryFullProcessImageNameW};
+
 /// Messages from the tray icon; lParam is the mouse message.
 pub const WM_APP_TRAY: u32 = WM_APP + 3;
 // WM_COMMAND ids of the main window: the tray menu's choices, and ID_SHOW from a second explite
@@ -14,6 +16,8 @@ pub const ID_PREFS: u16 = 211;
 pub const ID_QUIT: u16 = 212;
 /// Command-line word that starts explite in the tray with no window.
 pub const ARG: &str = "--tray";
+/// Command-line word that ends every running explite started from this same exe; the installer uses it.
+pub const QUIT: &str = "--quit";
 
 /// Window property of the one explite per profile that owns the tray icon and the global key.
 const MARK: PCWSTR = w!("explite.resident");
@@ -66,6 +70,52 @@ pub fn hand_over(background: bool, folders: bool) -> bool {
         GetWindowThreadProcessId(h, Some(&mut pid));
         let _ = AllowSetForegroundWindow(pid);
         PostMessageW(Some(h), WM_COMMAND, WPARAM(ID_SHOW as usize), LPARAM(0)).is_ok()
+    }
+}
+
+/// Whether process `p` runs this same exe.
+fn same_exe(p: HANDLE) -> bool {
+    let mut buf = [0u16; 1024];
+    let mut n = buf.len() as u32;
+    let ok = unsafe { QueryFullProcessImageNameW(p, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut n) }.is_ok();
+    ok && std::env::current_exe().is_ok_and(|e| e.to_string_lossy().to_lowercase() == wstr(&buf).to_lowercase())
+}
+
+/// Asks every explite of this exe to save and quit, and waits. One still busy after 5 seconds (it lets a
+/// network scan finish) has saved its session long before, so it is ended.
+pub fn quit_all() {
+    let mut open = vec![];
+    let mut h = None;
+    unsafe {
+        while let Some(w) = FindWindowExW(None, h, w!("ExpliteMain"), None).ok().filter(|w| !w.is_invalid()) {
+            h = Some(w);
+            let mut pid = 0;
+            GetWindowThreadProcessId(w, Some(&mut pid));
+            let access = PROCESS_SYNCHRONIZE | PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION;
+            let Ok(p) = OpenProcess(access, false, pid) else { continue };
+            if same_exe(p) {
+                open.push((w, p));
+            } else {
+                let _ = CloseHandle(p);
+            }
+        }
+        for (w, _) in &open {
+            let _ = PostMessageW(Some(*w), WM_COMMAND, WPARAM(ID_QUIT as usize), LPARAM(0));
+        }
+        for (_, p) in open {
+            if WaitForSingleObject(p, 5000) != WAIT_OBJECT_0 {
+                let _ = TerminateProcess(p, 1);
+                WaitForSingleObject(p, 2000);
+            }
+            let _ = CloseHandle(p);
+        }
+        // the bundled Everything runs on without explite otherwise
+        if find_class("ExpliteMain").is_none() {
+            end_net();
+            if ev_running(everything::BUNDLED_CLASS) {
+                stop_everything(Ev::Local);
+            }
+        }
     }
 }
 

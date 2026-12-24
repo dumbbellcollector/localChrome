@@ -8,3 +8,4 @@ docs/
 vendor/everything/Everything.lng
 # readme-studio working files (fact records, previews)
 .readme-studio/
+/installer/Output/

@@ -1,0 +1,25 @@
+# Every push is tested and built; the exe and the installer are under the run's Artifacts.
+name: build
+on:
+  push:
+    branches: ["**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo test --release --locked
+      - run: cargo build --release --locked
+      - run: ./installer/build.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: explite
+          path: |
+            target/release/explite.exe
+            installer/Output/explite-setup.exe
