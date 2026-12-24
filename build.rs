@@ -4,15 +4,40 @@
 mod theme;
 
 fn main() {
+    println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rerun-if-changed=src/theme.rs");
+    if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("gnu") {
+        return mingw();
+    }
     // Common Controls v6 so the hosted shell views get current visual styles.
     println!("cargo:rustc-link-arg-bins=/MANIFEST:EMBED");
     println!("cargo:rustc-link-arg-bins=/MANIFESTDEPENDENCY:type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'");
-    println!("cargo:rerun-if-changed=build.rs");
-    println!("cargo:rerun-if-changed=src/theme.rs");
     // link.exe takes a compiled .res directly, so no rc.exe or resource crate is needed.
     let res = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap()).join("icon.res");
     std::fs::write(&res, icon_res(&theme::THEMES[0])).unwrap();
     println!("cargo:rustc-link-arg-bins={}", res.display());
+}
+
+/// The same manifest and icon for a MinGW build (testing on Linux), where windres makes the object file.
+fn mingw() {
+    let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
+    std::fs::write(out.join("explite.ico"), theme::THEMES[0].ico()).unwrap();
+    std::fs::write(
+        out.join("explite.manifest"),
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0"><dependency><dependentAssembly>
+<assemblyIdentity type="win32" name="Microsoft.Windows.Common-Controls" version="6.0.0.0" processorArchitecture="*" publicKeyToken="6595b64144ccf1df" language="*"/>
+</dependentAssembly></dependency></assembly>"#,
+    )
+    .unwrap();
+    std::fs::write(out.join("explite.rc"), "1 ICON \"explite.ico\"\n1 24 \"explite.manifest\"\n").unwrap();
+    let ok = std::process::Command::new("x86_64-w64-mingw32-windres")
+        .current_dir(&out)
+        .args(["explite.rc", "explite-res.o"])
+        .status()
+        .is_ok_and(|s| s.success());
+    assert!(ok, "windres failed");
+    println!("cargo:rustc-link-arg-bins={}", out.join("explite-res.o").display());
 }
 
 /// A .res file: the empty lead entry, one RT_ICON per size, then the RT_GROUP_ICON listing them as icon 1.

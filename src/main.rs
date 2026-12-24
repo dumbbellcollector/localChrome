@@ -5,6 +5,7 @@
 
 mod anim;
 mod comp;
+mod crumbs;
 mod everything;
 mod groups;
 mod i18n;
