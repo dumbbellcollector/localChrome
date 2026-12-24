@@ -425,10 +425,10 @@ def width(s, size):
 
 def logo():
     """The app icon, the shapes of Theme::logo in src/theme.rs."""
-    behind = "#" + "".join(f"{round(int(ACCENT[i:i+2], 16) * .45 + 255 * .55):02X}" for i in (1, 3, 5))
     r = lambda x0, y0, x1, y1, rad, c: rect(x0, y0, x1 - x0, y1 - y0, c, rad)
-    return ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="128" height="128" role="img"><title>localChrome</title>' + r(1, 1, 31, 31, 7, ACCENT)
-            + r(14, 8, 23, 14, 2, behind) + r(6, 6, 16, 14, 2, "#FFFFFF") + r(6, 10, 26, 26, 2, "#FFFFFF") + r(14, 14, 16, 26, 0, ACCENT) + r(16, 18, 26, 20, 0, ACCENT) + "</svg>\n")
+    return ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="128" height="128" role="img"><title>localChrome</title>' + r(1, 1, 31, 31, 7, "#0B0D12")
+            + r(6, 6, 10, 26, 0, "#1D4F91") + r(6, 22, 26, 26, 0, "#1D4F91")
+            + r(12, 6, 16, 20, 0, "#3F8CFF") + r(12, 16, 26, 20, 0, "#3F8CFF") + r(18, 6, 26, 14, 0, "#FFFFFF") + "</svg>\n")
 
 
 if __name__ == "__main__":

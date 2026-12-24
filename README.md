@@ -61,7 +61,7 @@ Pick from light and dark themes in Settings. Tab corners can be round or square 
 - **The menus and icons you know**: folder views come from Windows itself, so the right-click menu is the one you already use.
 - **WSL and network folders**: type the address to open one. Register network and cloud folders in Settings to search them too; the first index takes longer the more folders there are.
 - **9 languages**: English, Korean, Japanese, Chinese (Simplified and Traditional), French, German, Spanish and Italian
-- **Presets**: `+` in the title bar saves the open folders, splits and window place under a colored label, the way Chrome shows tab groups. Click the label to open it all in a new window. Right-click it for its name and color, and to put it in this window instead, add it to this window, or open it when Windows starts.
+- **Presets**: `+` in the title bar saves the open folders, splits and window place under a colored label, the way Chrome shows tab groups. Click the label to open it all in a new window, or to bring that window to the front when it is already open. Right-click it for its name and color, and to put it in this window instead, add it to this window, or open it when Windows starts.
 - **One folder per pane**: name, path and × share one line. The deeper a folder, the stronger its color in the path, the same in every pane. The × closes the pane, and the others share its room. Settings can turn on several tabs in each pane.
 - **Path buttons**: click a folder's name in the address to go there, or the empty part to type. Settings can turn them off.
 - **Parent folders side by side**: right-click a layout button to open the parent folders and the current one, one per pane.
@@ -98,6 +98,7 @@ The moving pictures above are drawings made for this page. This is the program i
 | `Alt+Arrow` | Move to the next pane |
 | `Ctrl+T` / `Ctrl+W` | Open the folder in one more pane / close the pane (a tab, with tabs on) |
 | `Ctrl+Shift+T` | Reopen a closed pane or tab |
+| `F5` / `Ctrl+R` | Refresh the folder |
 | `Ctrl+B` | Show or hide the folder tree |
 | `Ctrl+Shift+F` | File search |
 | `Ctrl+L` | Address bar |

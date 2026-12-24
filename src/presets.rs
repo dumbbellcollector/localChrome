@@ -4,6 +4,7 @@
 //! that saves its session cannot lose them.
 
 use crate::*;
+use std::hash::{DefaultHasher, Hash, Hasher};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Preset {
@@ -83,6 +84,8 @@ thread_local! {
     pub static EXTRA: Cell<bool> = const { Cell::new(false) };
     /// name of the preset last opened or saved here; its label is marked
     static OPEN: RefCell<String> = const { RefCell::new(String::new()) };
+    /// the preset last opened in a window of its own, and when
+    static LAUNCHED: RefCell<Option<(String, std::time::Instant)>> = const { RefCell::new(None) };
     /// a preset is being put on screen; the shell handles clicks meanwhile
     static BUSY: Cell<bool> = const { Cell::new(false) };
 }
@@ -99,11 +102,63 @@ pub fn load() -> bool {
     }
     let Some(text) = file().and_then(|p| std::fs::read_to_string(p).ok()) else { return false };
     let Some(new) = from_text(&text) else { return false };
-    LIST.with_borrow_mut(|l| {
-        let changed = *l != new;
-        *l = new;
-        changed
-    })
+    // the open preset got another name in another window
+    let old = LIST.with_borrow(|l| (l.len(), l.iter().position(|p| OPEN.with_borrow(|o| *o == p.name))));
+    if let (n, Some(i)) = old
+        && n == new.len()
+        && !new.iter().any(|p| OPEN.with_borrow(|o| *o == p.name))
+    {
+        OPEN.set(new[i].name.clone());
+    }
+    let changed = LIST.replace(new);
+    let changed = LIST.with_borrow(|l| *l != changed);
+    if let Some(main) = app(|a| a.main) {
+        mark(main);
+    }
+    changed
+}
+
+/// Name of the preset this window shows, unless it was deleted.
+pub fn shown() -> Option<String> {
+    let name = OPEN.with_borrow(String::clone);
+    LIST.with_borrow(|l| l.iter().any(|p| p.name == name)).then_some(name)
+}
+
+/// Window property with key() of the preset a window shows.
+const SHOWS: PCWSTR = w!("localChrome.preset");
+
+/// Stands for the preset `name` of this session file; the same in every localChrome process.
+fn key(name: &str) -> HANDLE {
+    let mut h = DefaultHasher::new();
+    (session::file(), name).hash(&mut h);
+    HANDLE(((h.finish() as u32 >> 1) | 1) as usize as _)
+}
+
+/// Lets other windows see which preset this one shows.
+pub fn mark(main: HWND) {
+    let name = OPEN.with_borrow(String::clone);
+    unsafe {
+        if name.is_empty() {
+            let _ = RemovePropW(main, SHOWS);
+        } else {
+            let _ = SetPropW(main, SHOWS, Some(key(&name)));
+        }
+    }
+    retitle();
+}
+
+/// The window on the screen, minimized or not, that shows the preset `name`.
+fn window_of(name: &str) -> Option<HWND> {
+    let mut h = None;
+    unsafe {
+        loop {
+            h = Some(FindWindowExW(None, h, w!("LocalChromeMain"), None).ok().filter(|w| !w.is_invalid())?);
+            // one that only waits in the tray counts as closed
+            if IsWindowVisible(h?).as_bool() && GetPropW(h?, SHOWS) == key(name) {
+                return h;
+            }
+        }
+    }
 }
 
 fn save() {
@@ -127,6 +182,7 @@ fn save() {
 fn changed() {
     relayout();
     if let Some(main) = app(|a| a.main) {
+        mark(main);
         invalidate(main);
     }
 }
@@ -360,7 +416,7 @@ pub fn more(edit: bool, pt: POINT) {
     match popup(&items, pt) {
         0 => {}
         i if edit => open_card(i - 1),
-        i => new_window(i - 1),
+        i => show(i - 1),
     }
 }
 
@@ -462,9 +518,25 @@ pub fn step_aside(mut at: (i32, i32), taken: &[(i32, i32)]) -> (i32, i32) {
     at
 }
 
-/// A window of its own for preset `i`, in a second localChrome, like folders given on the command line.
-pub fn new_window(i: usize) {
+/// Brings the window that shows preset `i` to the front, or opens one: a second localChrome, like for folders
+/// given on the command line.
+pub fn show(i: usize) {
     let Some(name) = LIST.with_borrow(|l| l.get(i).map(|p| p.name.clone())) else { return };
+    if let Some(w) = window_of(&name) {
+        unsafe {
+            if IsIconic(w).as_bool() {
+                let _ = ShowWindowAsync(w, SW_RESTORE);
+            }
+            let _ = SetForegroundWindow(w);
+        }
+        return;
+    }
+    // a second click before the new window is up
+    let now = std::time::Instant::now();
+    if LAUNCHED.with_borrow(|l| l.as_ref().is_some_and(|(n, t)| *n == name && now.duration_since(*t).as_secs() < 3)) {
+        return;
+    }
+    LAUNCHED.set(Some((name.clone(), now)));
     let started = std::env::current_exe().and_then(|exe| std::process::Command::new(exe).args([ARG, &name]).spawn());
     if started.is_err() {
         beep();
