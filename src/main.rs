@@ -6754,7 +6754,9 @@ fn probe(v: &IShellView) {
             let mut k = vec![PROPERTYKEY::default(); n as usize];
             let _ = cm.GetColumns(CM_ENUM_VISIBLE, &mut k);
             let st = PROPERTYKEY { fmtid: GUID::from_u128(0xE77E90DF_6271_4F5B_834F_2DD1F245DDA4), pid: 2 };
-            if n > 0 && !k.iter().any(|x| x.pid == 2 && x.fmtid == st.fmtid) {
+            if n > 0 {
+                k.retain(|x| x.fmtid != st.fmtid);
+                let _ = cm.SetColumns(&k);
                 k.insert(1, st);
                 let _ = cm.SetColumns(&k);
             }

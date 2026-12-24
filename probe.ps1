@@ -45,8 +45,9 @@ New-Item -ItemType Directory "$env:APPDATA\localChrome" -Force | Out-Null
 Start-Process ./lc.exe; Start-Sleep 8
 $w = New-Object -ComObject WScript.Shell
 $w.SendKeys('{DOWN}{DOWN}{DOWN}{DOWN}'); Start-Sleep 1; Shot app
+Stop-Process -Name lc -Force; Start-Sleep 1; Start-Process ./lc.exe; Start-Sleep 7; $w.SendKeys('{DOWN}{DOWN}{DOWN}{DOWN}'); Start-Sleep 1; Shot app2
 New-Item -ItemType Directory C:\denied -Force | Out-Null
 icacls C:\denied /deny "$($env:USERNAME):(OI)(CI)(RX)"
 $w.SendKeys('^l'); Start-Sleep 1; $w.SendKeys('C:\denied{ENTER}'); Start-Sleep 4; Shot denied
-$w.SendKeys('{ENTER}'); Start-Sleep 3; Shot denied2
+$w.SendKeys('{ENTER}'); Start-Sleep 3; $w.SendKeys('{ESC}'); Start-Sleep 2; Shot denied2
 exit 0
