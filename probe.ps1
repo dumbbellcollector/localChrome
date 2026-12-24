@@ -49,5 +49,5 @@ Stop-Process -Name lc -Force; Start-Sleep 1; Start-Process ./lc.exe; Start-Sleep
 New-Item -ItemType Directory C:\denied -Force | Out-Null
 icacls C:\denied /deny "$($env:USERNAME):(OI)(CI)(RX)"
 $w.SendKeys('^l'); Start-Sleep 1; $w.SendKeys('C:\denied{ENTER}'); Start-Sleep 4; Shot denied
-$w.SendKeys('{ENTER}'); Start-Sleep 3; $w.SendKeys('{ESC}'); Start-Sleep 2; Shot denied2
+$w.SendKeys('{ENTER}'); Start-Sleep 3; $w.SendKeys('{ENTER}'); Start-Sleep 2; Shot denied2; $w.SendKeys('{ENTER}'); Start-Sleep 5; Shot denied3
 exit 0
