@@ -256,6 +256,8 @@ thread_local! {
     static MOTION: Cell<bool> = const { Cell::new(true) };
     /// tabs and group labels with round corners, or square ones
     static ROUND_TABS: Cell<bool> = const { Cell::new(true) };
+    /// the address row shows each folder of the path as a button
+    static CRUMBS: Cell<bool> = const { Cell::new(true) };
     /// keys of each keys::ACTS action
     static KEYS: RefCell<Vec<[u32; 2]>> = RefCell::new(keys::defaults());
     static SET: RefCell<SetUi> = RefCell::new(SetUi::default());
@@ -1145,10 +1147,11 @@ impl Cmd {
                 let name = tr(T::TipSplit).replace("{n}", &n.to_string());
                 let key = KEYS.with_borrow(|m| m[act_index(keys::Act::LayoutN)].into_iter().find(|k| *k != 0));
                 // the layout key names one digit of its row
-                return match key {
+                let name = match key {
                     Some(k) if n <= 9 => format!("{name} ({})", keys::name(k & !0xFFFF | (0x30 + n as u32), 0)),
                     _ => name,
                 };
+                return if n > 1 { format!("{name} · {}", tr(T::TipCascade)) } else { name };
             }
             Cmd::Search => T::TipSearch,
             Cmd::Settings => T::TipSettings,
@@ -1243,6 +1246,10 @@ enum TabHit {
     Btn(Cmd, RECT),
     /// a tab group's label
     Group(u32),
+    /// a folder button of the address row, by its place in Pane::crumbs
+    Crumb(usize),
+    /// the empty part of the address box while it shows buttons
+    Addr,
 }
 
 /// What is held with the mouse on a tab strip.
@@ -1272,6 +1279,10 @@ struct Pane {
     strip: Vec<(Item, RECT)>,
     plus: RECT,
     hover: Option<TabHit>,
+    /// Folder buttons from the last paint: the folder each opens, or "" for the "…" of the folded ones.
+    crumbs: Vec<(String, RECT)>,
+    /// the address box is being typed in, so it shows text and not buttons
+    typing: bool,
 }
 
 impl Pane {
@@ -1616,7 +1627,7 @@ fn create_pane(main: HWND, tip: HWND, paths: &[TabS], cur: usize, groups: &[Grou
         tabs.push(tab);
     }
     let cur = cur.min(tabs.len().saturating_sub(1));
-    Ok(Pane { host, addr, tabs, cur, groups: groups.to_vec(), strip: vec![], plus: RECT::default(), hover: None })
+    Ok(Pane { host, addr, tabs, cur, groups: groups.to_vec(), strip: vec![], plus: RECT::default(), hover: None, crumbs: vec![], typing: false })
 }
 
 fn create_search(main: HWND) -> Search {
@@ -1858,7 +1869,7 @@ fn relayout() {
         tree: (HWND, HWND, bool),
         search: (HWND, HWND, HWND, HWND, HWND, HWND, bool),
         indexing: bool,
-        panes: Vec<(HWND, HWND, Vec<(HWND, IExplorerBrowser)>, usize)>,
+        panes: Vec<(HWND, HWND, Vec<(HWND, IExplorerBrowser)>, usize, bool)>,
         rects: Vec<RECT>,
         tree_rc: RECT,
         search_rc: RECT,
@@ -1929,7 +1940,7 @@ fn relayout() {
                 .iter()
                 .map(|p| {
                     let tabs = p.tabs.iter().map(|t| (t.view, t.eb.clone())).collect();
-                    (p.host, p.addr, tabs, p.cur)
+                    (p.host, p.addr, tabs, p.cur, p.typing)
                 })
                 .collect(),
             rects: a.rects.clone(),
@@ -1974,7 +1985,7 @@ fn relayout() {
         place(open, 0, h - s(34), w, s(34));
     }
 
-    for (i, (host, addr, tabs, cur)) in p.panes.iter().enumerate() {
+    for (i, (host, addr, tabs, cur, typing)) in p.panes.iter().enumerate() {
         let Some(r) = p.rects.get(i) else {
             show(*host, false);
             continue;
@@ -1991,6 +2002,7 @@ fn relayout() {
         for (c, r) in btns {
             tool_rect(p.tip, *host, c, r);
         }
+        show(*addr, *typing || !CRUMBS.get());
         place(*addr, bx.left + s(6), (bx.top + bx.bottom - s(18)) / 2, bx.right - bx.left - s(12), s(18));
         let vy = tab_h() + addr_h();
         for (k, (view, eb)) in tabs.iter().enumerate() {
@@ -2141,6 +2153,7 @@ fn paint_pane(dc: HDC, rc: RECT, host: HWND) {
     }) else {
         return;
     };
+    let (nav, typing) = app(|a| (a.panes[p].tabs[cur].nav(), a.panes[p].typing)).unwrap_or_default();
     let (hover, drop, moving) = app(|a| (a.panes[p].hover, a.tab_drop.filter(|d| d.q == p).map(|d| d.x), a.fold_anim.filter(|f| f.0 == p))).unwrap_or_default();
     // the folding or opening group's tabs are drawn at `open` (0..1) of their width
     let (moving, open) = match moving {
@@ -2323,11 +2336,46 @@ fn paint_pane(dc: HDC, rc: RECT, host: HWND) {
     fill(dc, bx, t.input);
     let focused = unsafe { GetFocus() } == focus_addr;
     frame(dc, bx, if focused { t.accent } else { t.border() }, if t.brutal() { s(2) } else { 1 });
+    let crumbs = if CRUMBS.get() && !typing { paint_crumbs(dc, bx, &nav, hover) } else { vec![] };
 
     app(|a| {
+        a.panes[p].crumbs = crumbs;
         a.panes[p].strip = strip;
         a.panes[p].plus = plus;
     });
+}
+
+/// The folders of the open path as buttons in the address box `bx`; returns where each was drawn.
+fn paint_crumbs(dc: HDC, bx: RECT, nav: &Nav, hover: Option<TabHit>) -> Vec<(String, RECT)> {
+    let t = theme();
+    let mut parts = crumbs::parts(&nav.path);
+    if parts.is_empty() && !nav.path.is_empty() {
+        parts.push((if nav.display.is_empty() { nav.path.clone() } else { nav.display.clone() }, nav.path.clone()));
+    }
+    let (pad, sep) = (s(6), s(12));
+    let widths: Vec<i32> = parts.iter().map(|p| text_width(dc, &p.0) + 2 * pad).collect();
+    let dots = text_width(dc, "…") + 2 * pad;
+    let (mut x, right) = (bx.left + s(3), bx.right - s(3));
+    let first = crumbs::first_shown(&widths, sep, dots, right - x);
+    let folded = (first > 0).then(|| ("…".to_string(), String::new(), dots));
+    let shown = parts.into_iter().zip(widths).skip(first).map(|((label, full), w)| (label, full, w));
+    let mut out: Vec<(String, RECT)> = vec![];
+    for (label, full, w) in folded.into_iter().chain(shown) {
+        if !out.is_empty() {
+            let r = RECT { left: x, right: (x + sep).min(right), ..bx };
+            glyph(dc, r, G_RIGHT, t.dim(), ICON_XS.get());
+            x += sep;
+        }
+        let r = RECT { left: x, top: bx.top + s(2), right: (x + w).min(right).max(x), bottom: bx.bottom - s(2) };
+        if hover == Some(TabHit::Crumb(out.len())) {
+            round(dc, r, theme::mix(t.input, t.fg, 0.12));
+        }
+        let inner = RECT { left: r.left + pad, right: (r.right - pad).max(r.left + pad), ..r };
+        text(dc, inner, &label, t.fg, FONT.get(), DT_LEFT | DT_END_ELLIPSIS);
+        out.push((full, r));
+        x += w;
+    }
+    out
 }
 
 fn paint_search(dc: HDC, rc: RECT) {
@@ -2600,6 +2648,35 @@ fn split(vertical: bool) {
     });
 }
 
+/// Opens the active tab's folder and the ones above it side by side, the top one first and the folder
+/// itself last, in at most `n` panes. Tabs already open stay; one that shows the folder is reused.
+fn cascade(n: usize) {
+    let Some(path) = app(|a| a.panes[a.active].tabs[a.panes[a.active].cur].path()) else { return };
+    let steps = crumbs::cascade(&path, n);
+    if steps.is_empty() || (n > 1 && steps.len() < 2) {
+        // nothing above it to show
+        unsafe {
+            MessageBeep(MB_ICONWARNING).ok();
+        }
+        return;
+    }
+    set_layout(steps.len());
+    for (p, dir) in steps.iter().enumerate() {
+        let Some((at, len)) = app(|a| {
+            let pane = &a.panes[p];
+            let shows = |t: &Tab| crumbs::same(&t.path(), dir);
+            let at = if shows(&pane.tabs[pane.cur]) { Some(pane.cur) } else { pane.tabs.iter().position(shows) };
+            (at, pane.tabs.len())
+        }) else {
+            return;
+        };
+        match at {
+            Some(t) => switch_tab(p, t),
+            None => insert_tab(p, len, dir, None, None),
+        }
+    }
+}
+
 /// Makes the nearest pane in direction (dx, dy) active and puts the keyboard in it.
 fn move_pane(dx: i32, dy: i32) {
     let Some(Some(j)) = app(|a| a.layout.neighbor(a.active, dx, dy)) else { return };
@@ -2869,7 +2946,14 @@ fn tab_hit(p: usize, x: i32, y: i32) -> Option<TabHit> {
             unsafe {
                 let _ = GetClientRect(pane.host, &mut rc);
             }
-            return addr_row(rc.right).0.into_iter().find(|(_, r)| contains(r, x, y)).map(|(c, r)| TabHit::Btn(c, r));
+            let (btns, bx) = addr_row(rc.right);
+            if let Some((c, r)) = btns.into_iter().find(|(_, r)| contains(r, x, y)) {
+                return Some(TabHit::Btn(c, r));
+            }
+            if !CRUMBS.get() || pane.typing || !contains(&bx, x, y) {
+                return None;
+            }
+            return Some(pane.crumbs.iter().position(|(_, r)| contains(r, x, y)).map_or(TabHit::Addr, TabHit::Crumb));
         }
         if contains(&pane.plus, x, y) {
             return Some(TabHit::Plus);
@@ -3360,12 +3444,63 @@ fn go_address(p: usize) {
     }
 }
 
+/// Turns pane `p`'s address row into a text box with the path selected.
+fn edit_address(p: usize) {
+    let Some(addr) = app(|a| {
+        a.panes[p].typing = true;
+        a.panes[p].addr
+    }) else {
+        return;
+    };
+    show(addr, true);
+    unsafe {
+        let _ = SetFocus(Some(addr));
+    }
+    send(addr, EM_SETSEL, 0, -1);
+}
+
+/// A click on folder button `i` of pane `p`; the "…" lists the folders it stands for, nearest first.
+fn crumb_click(p: usize, i: usize) {
+    let Some(Some((host, eb, path, target, r, shown))) = app(|a| {
+        let pane = &a.panes[p];
+        let (target, r) = pane.crumbs.get(i)?.clone();
+        let tab = &pane.tabs[pane.cur];
+        Some((pane.host, tab.eb.clone(), tab.path(), target, r, pane.crumbs.len() - 1))
+    }) else {
+        return;
+    };
+    let target = if target.is_empty() {
+        let mut hidden = crumbs::parts(&path);
+        hidden.truncate(hidden.len().saturating_sub(shown));
+        hidden.reverse();
+        let items: Vec<_> = hidden.iter().enumerate().map(|(k, (label, _))| item(k + 1, &label.replace('&', "&&"))).collect();
+        match popup(&items, screen_pt(host, r.left, r.bottom)) {
+            0 => return,
+            k => hidden[k - 1].1.clone(),
+        }
+    } else {
+        target
+    };
+    if browse(&eb, &target).is_ok() {
+        focus_view(&eb);
+    } else {
+        unsafe {
+            MessageBeep(MB_ICONWARNING).ok();
+        }
+    }
+}
+
 fn navigate(flag: u32) {
     if let Some((_, eb)) = active_eb() {
         unsafe {
             let _ = eb.BrowseToIDList(std::ptr::null(), flag);
         }
     }
+}
+
+/// A side button of the mouse, or a back or forward key of the keyboard.
+fn side_button(back: bool) {
+    navigate(if back { SBSP_NAVIGATEBACK } else { SBSP_NAVIGATEFORWARD });
 }
 
 fn refresh_view() {
@@ -4093,6 +4228,7 @@ fn snapshot() -> Option<Session> {
             intro: INTRO_SEEN.get(),
             motion: MOTION.get(),
             round: ROUND_TABS.get(),
+            crumbs: CRUMBS.get(),
             tray: tray::ON_CLOSE.get(),
             tray_told: tray::TOLD.get(),
             opts: FILTER.with_borrow(|f| [f.opts.case, f.opts.word, f.opts.regex, f.opts.here]),
@@ -4684,6 +4820,7 @@ enum SetHit {
     Page(usize),
     Theme(usize),
     Motion,
+    Crumbs,
     /// tab corners: round or not
     Corner(bool),
     TrayClose,
@@ -4836,7 +4973,7 @@ extern "system" fn fx_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
     }
 }
 
-const SET_PAGES: [T; 6] = [T::PageTheme, T::PageSearch, T::PageLang, T::PagePerf, T::PageKeys, T::PageTray];
+const SET_PAGES: [T; 7] = [T::PageTheme, T::PageSearch, T::PageLang, T::PagePerf, T::PageKeys, T::PageTray, T::PageAddr];
 
 fn open_settings() {
     let old = SET.with_borrow(|s| s.hwnd);
@@ -5059,11 +5196,15 @@ fn paint_settings(dc: HDC, rc: RECT) {
         round(dc, b, if hover == Some(SetHit::KeysReset) { theme::mix(t.accent, 0x000000, 0.15) } else { t.accent });
         text(dc, b, tr(T::KeysReset), t.on_accent(), font, DT_CENTER);
         hits.push((SetHit::KeysReset, b));
-    } else if page == 5 {
-        let rows = [
-            (SetHit::TrayClose, tray::ON_CLOSE.get(), T::TrayClose, T::TrayCloseNote),
-            (SetHit::AutoStart, tray::autostart(), T::AutoStart, T::AutoStartNote),
-        ];
+    } else if page == 5 || page == 6 {
+        let rows = if page == 5 {
+            vec![
+                (SetHit::TrayClose, tray::ON_CLOSE.get(), T::TrayClose, T::TrayCloseNote),
+                (SetHit::AutoStart, tray::autostart(), T::AutoStart, T::AutoStartNote),
+            ]
+        } else {
+            vec![(SetHit::Crumbs, CRUMBS.get(), T::Crumbs, T::CrumbsNote)]
+        };
         for (i, (hit, on, label, note)) in rows.into_iter().enumerate() {
             let r = line(s(62) + i as i32 * s(122), s(34));
             if hover == Some(hit) {
@@ -5294,6 +5435,10 @@ extern "system" fn settings_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -
                         apply_lang(i18n::LANGS[i].0)
                     }
                     Some(SetHit::Motion) => MOTION.set(!MOTION.get()),
+                    Some(SetHit::Crumbs) => {
+                        CRUMBS.set(!CRUMBS.get());
+                        relayout();
+                    }
                     Some(SetHit::Corner(on)) => {
                         ROUND_TABS.set(on);
                         relayout();
@@ -5894,12 +6039,7 @@ fn run_act(act: keys::Act, n: usize, p: usize) {
         Act::Search => toggle_search(true),
         Act::Spotlight => spot::toggle(),
         Act::Address => {
-            if let Some(addr) = app(|a| a.panes[p].addr) {
-                unsafe {
-                    let _ = SetFocus(Some(addr));
-                }
-                send(addr, EM_SETSEL, 0, -1);
-            }
+            edit_address(p);
         }
     }
 }
@@ -6169,6 +6309,17 @@ extern "system" fn main_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LR
                     }
                 }
             }
+            // back and forward from a mouse driver or a keyboard's browser keys
+            WM_APPCOMMAND if matches!((lp.0 >> 16) as u32 & 0xFFF, 1 | 2) => {
+                side_button((lp.0 >> 16) as u32 & 0xFFF == 1);
+                return LRESULT(1);
+            }
+            WM_RBUTTONUP => {
+                let (x, y) = lparam_xy(lp);
+                if let Some((Cmd::Split(n), _)) = bar_at(x, y) {
+                    cascade(n);
+                }
+            }
             WM_HOTKEY => tray::hotkey(lp),
             tray::WM_APP_TRAY => tray::clicked(hwnd, lp.0 as u32),
             WM_COMMAND => tray::command(hwnd, wp.0 as u16),
@@ -6230,7 +6381,15 @@ extern "system" fn pane_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LR
                 return ctl_color(wp, t.fg, t.input, BRUSHES.get().0);
             }
             // the address box border follows focus
-            WM_COMMAND if matches!((wp.0 >> 16) as u32, EN_SETFOCUS | EN_KILLFOCUS) => invalidate(hwnd),
+            WM_COMMAND if matches!((wp.0 >> 16) as u32, EN_SETFOCUS | EN_KILLFOCUS) => {
+                let on = (wp.0 >> 16) as u32 == EN_SETFOCUS;
+                let addr = HWND(lp.0 as _);
+                let is_addr = app(|a| a.panes.iter_mut().find(|p| p.addr == addr).map(|p| p.typing = on)).flatten().is_some();
+                if is_addr && CRUMBS.get() {
+                    show(addr, on);
+                }
+                invalidate(hwnd);
+            }
             WM_LBUTTONUP | WM_CAPTURECHANGED if app(|a| a.tab_drag.is_some()) == Some(true) => {
                 let (drag, drop, hosts) = app(|a| (a.tab_drag.take(), a.tab_drop.take(), a.panes.iter().map(|p| p.host).collect::<Vec<_>>())).unwrap_or_default();
                 let up = msg == WM_LBUTTONUP;
@@ -6271,6 +6430,8 @@ extern "system" fn pane_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LR
                         (WM_LBUTTONUP, Some(TabHit::Close(t))) | (WM_MBUTTONUP, Some(TabHit::Tab(t) | TabHit::Close(t))) => close_tab(p, t),
                         (WM_RBUTTONUP, Some(TabHit::Tab(t) | TabHit::Close(t))) => tab_menu(p, t, screen_pt(hwnd, x, y)),
                         // the button-down already made this pane active
+                        (WM_LBUTTONUP, Some(TabHit::Crumb(i))) => crumb_click(p, i),
+                        (WM_LBUTTONUP, Some(TabHit::Addr)) => edit_address(p),
                         (WM_LBUTTONUP, Some(TabHit::Btn(c, r))) => run_cmd(c, screen_pt(hwnd, r.left, r.bottom)),
                         _ => {}
                     }
@@ -6418,6 +6579,7 @@ fn default_session() -> Session {
         intro: false,
         motion: true,
         round: true,
+        crumbs: true,
         tray: true,
         tray_told: false,
         opts: [false; 4],
@@ -6496,6 +6658,7 @@ fn main() -> Result<()> {
         NET_DIRS.set(ses.net_dirs);
         MOTION.set(ses.motion);
         ROUND_TABS.set(ses.round);
+        CRUMBS.set(ses.crumbs);
         tray::ON_CLOSE.set(ses.tray);
         tray::TOLD.set(ses.tray_told);
         KEYS.set(keys::load(&ses.keys));
@@ -6625,6 +6788,17 @@ fn main() -> Result<()> {
                     if let Some(p) = pane_of(GetFocus()) {
                         set_active(p);
                     }
+                }
+                // The mouse's back and forward buttons act on the pane under the cursor. The releases are
+                // kept back too: Windows would turn them into a second back or forward (WM_APPCOMMAND).
+                WM_XBUTTONDOWN | WM_XBUTTONDBLCLK | WM_XBUTTONUP if msg.hwnd == main || IsChild(main, msg.hwnd).as_bool() => {
+                    if msg.message != WM_XBUTTONUP {
+                        if let Some(p) = pane_of(msg.hwnd) {
+                            set_active(p);
+                        }
+                        side_button((msg.wParam.0 >> 16) as u16 == XBUTTON1);
+                    }
+                    continue;
                 }
                 _ => {}
             }

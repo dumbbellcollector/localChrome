@@ -44,6 +44,8 @@ pub struct Session {
     pub motion: bool,
     /// tabs and group labels with round corners
     pub round: bool,
+    /// the address row shows each folder of the path as a button
+    pub crumbs: bool,
     /// closing the window keeps explite in the tray
     pub tray: bool,
     /// the note that the closed window stays in the tray was shown
@@ -82,6 +84,7 @@ impl Session {
         out += &format!("intro\t{}\n", self.intro as u8);
         out += &format!("motion\t{}\n", self.motion as u8);
         out += &format!("round\t{}\n", self.round as u8);
+        out += &format!("crumbs\t{}\n", self.crumbs as u8);
         out += &format!("tray\t{}\t{}\n", self.tray as u8, self.tray_told as u8);
         out += &format!("searchopt\t{}\n", self.opts.map(|b| if b { '1' } else { '0' }).iter().collect::<String>());
         for (code, a, b) in &self.keys {
@@ -124,6 +127,7 @@ impl Session {
             intro: false,
             motion: true,
             round: true,
+            crumbs: true,
             tray: true,
             tray_told: false,
             opts: [false; 4],
@@ -168,6 +172,7 @@ impl Session {
                 Some("intro") => s.intro = flag(f.next()),
                 Some("motion") => s.motion = flag(f.next()),
                 Some("round") => s.round = flag(f.next()),
+                Some("crumbs") => s.crumbs = flag(f.next()),
                 Some("tray") => (s.tray, s.tray_told) = (flag(f.next()), flag(f.next())),
                 Some("searchopt") => {
                     let v: Vec<bool> = f.next().unwrap_or("").chars().map(|c| c == '1').collect();
@@ -261,6 +266,7 @@ mod tests {
             intro: true,
             motion: false,
             round: false,
+            crumbs: false,
             tray: false,
             tray_told: true,
             opts: [true, false, true, false],
