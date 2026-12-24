@@ -40,10 +40,7 @@ function Shot($name) {
   $t = [Convert]::ToBase64String($m.ToArray()); "IMG $name $($b.Width)x$($b.Height)"
   for ($k = 0; $k -lt $t.Length; $k += 4000) { "B64 $name " + $t.Substring($k, [Math]::Min(4000, $t.Length - $k)) }
 }
-Start-Process explorer.exe $root; Start-Sleep 8; Shot explorer
-Invoke-WebRequest https://github.com/dumbbellcollector/localChrome/releases/download/v0.5.0/localChrome-v0.5.0.zip -OutFile lc.zip -UseBasicParsing
-Expand-Archive lc.zip lc -Force
 New-Item -ItemType Directory "$env:APPDATA\localChrome" -Force | Out-Null
 [IO.File]::WriteAllText("$env:APPDATA\localChrome\session.txt", "explite`t1`nlang`ten`nnet`t0`nintro`t1`nmotion`t0`ntray`t0`t1`nwindow`t0`t0`t1000`t700`t0`nlayout`t1`ntree`t0`t240`nactive`t0`npane`t0`ntab`tC:\probe`t`n")
-Start-Process lc\localChrome.exe; Start-Sleep 10; Shot app
-exit 0
+Start-Process ./lc.exe; Start-Sleep 10; Shot app
+Get-Content C:\probe.log -TotalCount 80; exit 0

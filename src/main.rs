@@ -981,6 +981,7 @@ impl IExplorerBrowserEvents_Impl for NavEvents_Impl {
                 let _ = unsafe { fv.SetViewModeAndIconSize(FVM_TILE, 48) };
             }
             style_view(v);
+            probe(v);
         }
         Ok(())
     }
@@ -6707,5 +6708,62 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(f.exts(), ["docx", "doc", "dwg"]);
+    }
+}
+
+fn plog(t: String) {
+    use std::io::Write;
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open("C:\\probe.log") {
+        let _ = writeln!(f, "{t}");
+    }
+}
+const fn sp(pid: u32) -> PROPERTYKEY {
+    PROPERTYKEY { fmtid: GUID::from_u128(0xE77E90DF_6271_4F5B_834F_2DD1F245DDA4), pid }
+}
+fn probe(v: &IShellView) {
+    unsafe {
+        let cm = v.cast::<IColumnManager>();
+        plog(format!("cm {:?}", cm.is_ok()));
+        if let Ok(cm) = cm {
+            let n = cm.GetColumnCount(CM_ENUM_VISIBLE).unwrap_or(0);
+            let mut k = vec![PROPERTYKEY::default(); n as usize];
+            plog(format!("get {:?}", cm.GetColumns(CM_ENUM_VISIBLE, &mut k)));
+            k.insert(1.min(k.len()), sp(4));
+            k.insert(1.min(k.len()), sp(3));
+            k.insert(1.min(k.len()), sp(2));
+            plog(format!("set {n} {:?}", cm.SetColumns(&k)));
+        }
+        if let Ok(dv) = v.GetWindow() {
+            let _ = SetWindowSubclass(dv, Some(spy), 77, 0);
+        }
+        for f in ["C:\\probe\\file1.txt", "C:\\probe\\file2.txt", "C:\\probe\\file3.txt"] {
+            let it: Result<IShellItem2> = SHCreateItemFromParsingName(&HSTRING::from(f), None);
+            if let Ok(it) = it {
+                use windows::Win32::UI::Shell::PropertiesSystem::*;
+                let ps: Result<IPropertyStore> = it.GetPropertyStore(GPS_DEFAULT);
+                plog(format!("ps {:?}", ps.is_ok()));
+                if let Ok(ps) = ps {
+                    for p in 2..12 {
+                        if let Ok(x) = ps.GetValue(&sp(p)) {
+                            plog(format!("{f} pid {p} vt {:?} {:?}", x.vt(), u32::try_from(&x)));
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+unsafe extern "system" fn spy(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM, _: usize, _: usize) -> LRESULT {
+    unsafe {
+        if msg == WM_NOTIFY {
+            let nm = &*(lp.0 as *const NMHDR);
+            if nm.code == NM_CUSTOMDRAW {
+                let cd = &*(lp.0 as *const NMLVCUSTOMDRAW);
+                let r = DefSubclassProc(h, msg, wp, lp);
+                plog(format!("cd stage {:x} item {} sub {} rc {:?} -> {:x}", cd.nmcd.dwDrawStage.0, cd.nmcd.dwItemSpec, cd.iSubItem, cd.nmcd.rc, r.0));
+                return r;
+            }
+        }
+        DefSubclassProc(h, msg, wp, lp)
     }
 }
