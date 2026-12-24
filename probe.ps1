@@ -42,11 +42,11 @@ function Shot($name) {
 }
 New-Item -ItemType Directory "$env:APPDATA\localChrome" -Force | Out-Null
 [IO.File]::WriteAllText("$env:APPDATA\localChrome\session.txt", "explite`t1`nlang`ten`nnet`t0`nintro`t1`nmotion`t0`ntray`t0`t1`nwindow`t0`t0`t1000`t700`t0`nlayout`t1`ntree`t0`t240`nactive`t0`npane`t0`ntab`tC:\probe`t`n")
-Start-Process ./lc.exe; Start-Sleep 9; Shot app
-Stop-Process -Name lc -Force; Start-Sleep 1
+Start-Process ./lc.exe; Start-Sleep 8
+$w = New-Object -ComObject WScript.Shell
+$w.SendKeys('{DOWN}{DOWN}{DOWN}{DOWN}'); Start-Sleep 1; Shot app
 New-Item -ItemType Directory C:\denied -Force | Out-Null
 icacls C:\denied /deny "$($env:USERNAME):(OI)(CI)(RX)"
-(Get-Content "$env:APPDATA\localChrome\session.txt") -replace 'C:.probe','C:\denied' | Set-Content "$env:APPDATA\localChrome\session.txt"
-Start-Process ./lc.exe; Start-Sleep 7; Shot denied
-$w = New-Object -ComObject WScript.Shell; $w.SendKeys('{ENTER}'); Start-Sleep 3; Shot denied2
+$w.SendKeys('^l'); Start-Sleep 1; $w.SendKeys('C:\denied{ENTER}'); Start-Sleep 4; Shot denied
+$w.SendKeys('{ENTER}'); Start-Sleep 3; Shot denied2
 exit 0

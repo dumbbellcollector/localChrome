@@ -985,6 +985,7 @@ impl IExplorerBrowserEvents_Impl for NavEvents_Impl {
                 let _ = unsafe { fv.SetViewModeAndIconSize(FVM_TILE, 48) };
             }
             style_view(v);
+            probe(v);
         }
         Ok(())
     }
@@ -3311,7 +3312,8 @@ fn open_outside(main: HWND, path: &str) {
     thread_local!(static ASKING: Cell<bool> = const { Cell::new(false) });
     let virt = path.starts_with("::");
     let denied = virt || std::fs::read_dir(path).is_err_and(|e| e.kind() == std::io::ErrorKind::PermissionDenied);
-    if path.is_empty() || !denied || ASKING.replace(true) {
+    // while starting, a folder of the last session just gives way to C:
+    if path.is_empty() || !denied || !unsafe { IsWindowVisible(main) }.as_bool() || ASKING.replace(true) {
         return;
     }
     let name = if virt { "" } else { path };
@@ -6742,5 +6744,20 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(f.exts(), ["docx", "doc", "dwg"]);
+    }
+}
+
+fn probe(v: &IShellView) {
+    unsafe {
+        if let Ok(cm) = v.cast::<IColumnManager>() {
+            let n = cm.GetColumnCount(CM_ENUM_VISIBLE).unwrap_or(0);
+            let mut k = vec![PROPERTYKEY::default(); n as usize];
+            let _ = cm.GetColumns(CM_ENUM_VISIBLE, &mut k);
+            let st = PROPERTYKEY { fmtid: GUID::from_u128(0xE77E90DF_6271_4F5B_834F_2DD1F245DDA4), pid: 2 };
+            if n > 0 && !k.iter().any(|x| x.pid == 2 && x.fmtid == st.fmtid) {
+                k.insert(1, st);
+                let _ = cm.SetColumns(&k);
+            }
+        }
     }
 }
