@@ -43,4 +43,4 @@ function Shot($name) {
 New-Item -ItemType Directory "$env:APPDATA\localChrome" -Force | Out-Null
 [IO.File]::WriteAllText("$env:APPDATA\localChrome\session.txt", "explite`t1`nlang`ten`nnet`t0`nintro`t1`nmotion`t0`ntray`t0`t1`nwindow`t0`t0`t1000`t700`t0`nlayout`t1`ntree`t0`t240`nactive`t0`npane`t0`ntab`tC:\probe`t`n")
 Start-Process ./lc.exe; Start-Sleep 10; Shot app
-Get-Content C:\probe.log -TotalCount 80; exit 0
+Get-Content C:\probe.log | ? { $_ -match '^cd' } | Select-Object -Last 60; exit 0
