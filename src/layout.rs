@@ -155,6 +155,11 @@ impl Layout {
     }
 }
 
+/// How many of `n` buttons `w` wide go before a box that should keep `keep` of the `avail` room; at least `min`.
+pub fn buttons(n: usize, min: usize, w: i32, avail: i32, keep: i32) -> usize {
+    (((avail - keep) / w).max(0) as usize).clamp(min, n)
+}
+
 /// Tab strip: (x, width) of each tab. Tabs keep their wanted width while they fit in `avail`,
 /// then all shrink by the same ratio.
 pub fn tabs(want: &[i32], avail: i32) -> Vec<(i32, i32)> {
@@ -173,6 +178,13 @@ pub fn tabs(want: &[i32], avail: i32) -> Vec<(i32, i32)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn buttons_leave_room_for_the_name() {
+        assert_eq!(buttons(6, 3, 26, 600, 170), 6);
+        assert_eq!(buttons(6, 3, 26, 300, 170), 5);
+        assert_eq!(buttons(6, 3, 26, 100, 170), 3);
+    }
 
     #[test]
     fn tabs_fit_or_shrink() {

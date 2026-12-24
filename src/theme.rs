@@ -60,6 +60,19 @@ fn light(rgb: u32) -> bool {
     r * 299 + g * 587 + b * 114 > 160_000
 }
 
+/// WCAG contrast of two colours, 1 to 21.
+fn contrast(a: u32, b: u32) -> f32 {
+    let lum = |c: u32| {
+        let ch = |s: u32| {
+            let v = ((c >> s) & 0xff) as f32 / 255.0;
+            if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+        };
+        0.2126 * ch(16) + 0.7152 * ch(8) + 0.0722 * ch(0)
+    };
+    let (x, y) = (lum(a) + 0.05, lum(b) + 0.05);
+    x.max(y) / x.min(y)
+}
+
 impl Theme {
     pub fn hover(&self) -> u32 {
         mix(self.title, self.fg, 0.14)
@@ -75,6 +88,19 @@ impl Theme {
     /// Square corners, thick black rules and hard shadows, whatever the corner setting says.
     pub fn brutal(&self) -> bool {
         self.name == "Neo-Brutalism"
+    }
+    /// Fill of a folder `level` deep (a drive is 0) when the deepest one shown is the `of`th: pale at the drive,
+    /// the accent colour at the deepest, evenly between. Up to three levels share the steps of three.
+    pub fn depth(&self, level: usize, of: usize) -> u32 {
+        let k = level as f32 / of.max(3).saturating_sub(1) as f32;
+        mix(self.input, self.accent, 0.14 + 0.76 * k.min(1.0))
+    }
+    /// Letters on `bg`: the theme's own if they read well there, else dark or white ones.
+    pub fn ink(&self, bg: u32) -> u32 {
+        if contrast(self.fg, bg) >= 4.5 {
+            return self.fg;
+        }
+        if contrast(0x1A1A1A, bg) > contrast(0xFFFFFF, bg) { 0x1A1A1A } else { 0xFFFFFF }
     }
     /// Text color readable on the accent color.
     pub fn on_accent(&self) -> u32 {
@@ -171,6 +197,18 @@ impl Theme {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn deeper_folders_are_stronger_and_readable() {
+        for t in THEMES {
+            for of in 1..10 {
+                let c: Vec<u32> = (0..of).map(|i| t.depth(i, of)).collect();
+                assert!(c.windows(2).all(|w| contrast(w[0], t.accent) > contrast(w[1], t.accent)), "{} {of}", t.name);
+                assert!(c.iter().all(|&c| contrast(t.ink(c), c) >= 4.0), "{} {of}", t.name);
+            }
+        }
+        assert_eq!(THEMES[0].depth(1, 2), THEMES[0].depth(1, 3), "a level keeps its colour in every pane");
+    }
 
     #[test]
     fn names_are_unique_and_found() {

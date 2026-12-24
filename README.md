@@ -62,7 +62,7 @@ Pick from light and dark themes in Settings. Tab corners can be round or square 
 - **WSL and network folders**: type the address to open one. Register network and cloud folders in Settings to search them too; the first index takes longer the more folders there are.
 - **9 languages**: English, Korean, Japanese, Chinese (Simplified and Traditional), French, German, Spanish and Italian
 - **Presets**: `+` in the title bar saves the open folders, splits and window place under a colored label, the way Chrome shows tab groups. Click the label to open it all in a new window. Right-click it for its name and color, and to put it in this window instead, add it to this window, or open it when Windows starts.
-- **One folder per pane**: the × beside the name closes the pane, and the others share its room. Settings can turn on several tabs in each pane.
+- **One folder per pane**: name, path and × share one line. The deeper a folder, the stronger its color in the path, the same in every pane. The × closes the pane, and the others share its room. Settings can turn on several tabs in each pane.
 - **Path buttons**: click a folder's name in the address to go there, or the empty part to type. Settings can turn them off.
 - **Parent folders side by side**: right-click a layout button to open the parent folders and the current one, one per pane.
 - **Mouse back and forward buttons** move the pane under the cursor.

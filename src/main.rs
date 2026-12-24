@@ -230,6 +230,7 @@ fn track_leave(h: HWND) {
 thread_local! {
     static DPI: Cell<i32> = const { Cell::new(96) };
     static FONT: Cell<HFONT> = Cell::new(HFONT::default());
+    static BOLD: Cell<HFONT> = Cell::new(HFONT::default());
     static ICON: Cell<HFONT> = Cell::new(HFONT::default());
     static ICON_SM: Cell<HFONT> = Cell::new(HFONT::default());
     /// the × on tabs and shortcut boxes
@@ -322,8 +323,9 @@ fn s(px: i32) -> i32 {
 fn title_h() -> i32 {
     s(40)
 }
+/// The tab strip above the address row. With one tab per pane there is none: the address row says it all.
 fn tab_h() -> i32 {
-    s(34)
+    if TABS.get() { s(34) } else { 0 }
 }
 /// Where a tab's body starts: round tabs stand a little below the top of the strip, as in Chrome.
 fn tab_top() -> i32 {
@@ -344,13 +346,17 @@ fn gap() -> i32 {
 }
 
 fn make_font(height: i32, face: PCWSTR) -> HFONT {
+    font_of(height, face, FW_NORMAL)
+}
+
+fn font_of(height: i32, face: PCWSTR, weight: FONT_WEIGHT) -> HFONT {
     unsafe {
         CreateFontW(
             height,
             0,
             0,
             0,
-            FW_NORMAL.0 as i32,
+            weight.0 as i32,
             0,
             0,
             0,
@@ -379,6 +385,8 @@ fn make_fonts() {
     };
     for (cell, f) in [
         (&FONT, make_font(-(9 * DPI.get() / 72), ui)),
+        // real bold, which Windows also has for the Korean, Chinese and Japanese letters
+        (&BOLD, font_of(-(9 * DPI.get() / 72), ui, FW_BOLD)),
         (&ICON, make_font(-s(16), face)),
         (&ICON_SM, make_font(-s(10), face)),
         (&ICON_XS, make_font(-s(6), face)),
@@ -777,10 +785,14 @@ fn spinner(dc: HDC, r: RECT, step: u32, rgb: u32, font: HFONT) {
 }
 
 fn text_width(dc: HDC, s: &str) -> i32 {
+    width_in(dc, s, FONT.get())
+}
+
+fn width_in(dc: HDC, s: &str, font: HFONT) -> i32 {
     let w: Vec<u16> = s.encode_utf16().collect();
     let mut sz = SIZE::default();
     unsafe {
-        SelectObject(dc, FONT.get().into());
+        SelectObject(dc, font.into());
         let _ = GetTextExtentPoint32W(dc, &w, &mut sz);
     }
     sz.cx
@@ -1208,15 +1220,18 @@ fn pane_glyph(c: Cmd) -> char {
     }
 }
 
-/// Address row of a pane `w` wide: its buttons, then the address box filling the rest.
-fn addr_row(w: i32) -> (Vec<(Cmd, RECT)>, RECT) {
+/// Address row of a pane `w` wide: its buttons, the address box filling the rest, and without tabs the × that
+/// closes the pane, if it can close. A button that would leave the box too narrow for a name gets no room.
+fn addr_row(w: i32, closes: bool) -> (Vec<(Cmd, RECT)>, RECT, Option<RECT>) {
     let (th, ah, bw, bh) = (tab_h(), addr_h(), s(26), s(24));
     let y = th + (ah - bh) / 2;
     let at = |x: i32| RECT { left: x, top: y, right: x + bw, bottom: y + bh };
-    let v: Vec<(Cmd, RECT)> = PANE_BTNS.iter().enumerate().map(|(i, c)| (*c, at(s(4) + i as i32 * bw))).collect();
-    let n = PANE_BTNS.len() as i32;
-    let bx = RECT { left: s(10) + n * bw, top: th + s(4), right: w - s(6), bottom: th + ah - s(4) };
-    (v, bx)
+    let close = (closes && !TABS.get()).then(|| at(w - s(4) - bw));
+    let right = close.map_or(w - s(6), |r| r.left - s(3));
+    let n = if TABS.get() { PANE_BTNS.len() } else { layout::buttons(PANE_BTNS.len(), 3, bw, right - s(10), s(170)) };
+    let v: Vec<(Cmd, RECT)> =
+        PANE_BTNS.iter().enumerate().map(|(i, c)| (*c, if i < n { at(s(4) + i as i32 * bw) } else { RECT::default() })).collect();
+    (v, RECT { left: s(10) + n as i32 * bw, top: th + s(4), right, bottom: th + ah - s(4) }, close)
 }
 
 struct Tab {
@@ -1975,12 +1990,12 @@ fn relayout() {
             SetWindowRgn(*host, rgn, true);
         }
         show(*host, true);
-        let (btns, bx) = addr_row(w);
+        let (btns, bx, _) = addr_row(w, p.rects.len() > 1 || tabs.len() > 1);
         for (c, r) in btns {
             tool_rect(p.tip, *host, c, r);
         }
         show(*addr, *typing || !CRUMBS.get());
-        place(*addr, bx.left + s(6), (bx.top + bx.bottom - s(18)) / 2, bx.right - bx.left - s(12), s(18));
+        place(*addr, bx.left + s(10), (bx.top + bx.bottom - s(18)) / 2, bx.right - bx.left - s(20), s(18));
         let vy = tab_h() + addr_h();
         for (k, (view, eb)) in tabs.iter().enumerate() {
             if k == *cur {
@@ -2035,10 +2050,10 @@ fn paint_main(dc: HDC, rc: RECT) {
         let edge = if i == active { t.accent } else { t.border() };
         if round_ui() {
             // the pane window is cut to a round rect (relayout); its corners are drawn here, smooth,
-            // in the colours the pane shows there: the tab strip on top, the file view below
+            // in the colours the pane shows there: the tab strip or address row on top, the file view below
             let rad = pane_radius();
             soft_round(dc, o, rad + 1, edge);
-            soft_round(dc, RECT { bottom: r.top + 2 * rad, ..*r }, rad, t.tab);
+            soft_round(dc, RECT { bottom: r.top + 2 * rad, ..*r }, rad, if TABS.get() { t.tab } else { t.bg });
             soft_round(dc, RECT { top: r.bottom - 2 * rad, ..*r }, rad, t.bg);
             fill(dc, RECT { top: r.top + 2 * rad, bottom: r.bottom - 2 * rad, ..*r }, t.side);
         } else if t.brutal() {
@@ -2139,20 +2154,68 @@ fn paint_main(dc: HDC, rc: RECT) {
     }
 }
 
-/// Tab strip and address box of one pane; also stores the tab rectangles for hit tests.
+/// Tab strip and address row of one pane; also stores what they show where, for hit tests.
 fn paint_pane(dc: HDC, rc: RECT, host: HWND) {
     let t = theme();
-    let Some(Some((p, labels, cur, active, focus_addr, closes))) = app(|a| {
+    let Some(Some((p, labels, cur, active, focus_addr, closes, deepest))) = app(|a| {
         let p = a.panes.iter().position(|p| p.host == host)?;
         let pane = &a.panes[p];
         let labels: Vec<String> = pane.tabs.iter().map(Tab::label).collect();
-        Some((p, labels, pane.cur, a.active == p, pane.addr, pane.tabs.len() > 1 || a.layout.n > 1))
+        // how deep the deepest folder on the screen lies
+        let deepest = a.panes[..a.layout.n].iter().map(|p| crumbs::parts(&p.tabs[p.cur].path()).len()).max().unwrap_or(0);
+        Some((p, labels, pane.cur, a.active == p, pane.addr, pane.tabs.len() > 1 || a.layout.n > 1, deepest))
     }) else {
         return;
     };
-    let (nav, typing) = app(|a| (a.panes[p].tabs[cur].nav(), a.panes[p].typing)).unwrap_or_default();
+    let (nav, name, typing) = app(|a| {
+        let pane = &a.panes[p];
+        (pane.tabs[cur].nav(), pane.tabs[cur].name.clone().filter(|_| !TABS.get()), pane.typing)
+    })
+    .unwrap_or_default();
     let (hover, drop) = app(|a| (a.panes[p].hover, a.tab_drop.filter(|d| d.q == p).map(|d| d.x))).unwrap_or_default();
     let (th, ah) = (tab_h(), addr_h());
+    let (strip, plus) = if TABS.get() { paint_strip(dc, rc, &labels, cur, active, closes, hover, drop) } else { Default::default() };
+    fill(dc, RECT { left: 0, top: th, right: rc.right, bottom: th + ah }, t.bg);
+    let (btns, bx, close) = addr_row(rc.right, closes);
+    for (c, r) in btns.into_iter().filter(|(_, r)| r.right > r.left) {
+        if matches!(hover, Some(TabHit::Btn(h, _)) if h == c) {
+            round(dc, r, theme::mix(t.bg, t.fg, 0.12));
+        }
+        glyph(dc, r, pane_glyph(c), t.fg, ICON_MD.get());
+    }
+    if let Some(r) = close {
+        let hot = matches!(hover, Some(TabHit::Close(_)));
+        if hot {
+            round(dc, r, theme::mix(t.bg, t.fg, 0.12));
+        }
+        glyph(dc, r, G_CLOSE, if hot { t.fg } else { t.dim() }, ICON_SM.get());
+    }
+    let focused = unsafe { GetFocus() } == focus_addr;
+    let edge = if focused { t.accent } else { t.border() };
+    if round_ui() {
+        // a pill, like Chrome's address box
+        let rad = (bx.bottom - bx.top) / 2;
+        soft_round(dc, bx, rad, edge);
+        soft_round(dc, RECT { left: bx.left + 1, top: bx.top + 1, right: bx.right - 1, bottom: bx.bottom - 1 }, rad - 1, t.input);
+    } else {
+        fill(dc, bx, t.input);
+        frame(dc, bx, edge, if t.brutal() { s(2) } else { 1 });
+    }
+    let crumbs = if CRUMBS.get() && !typing { paint_crumbs(dc, bx, &nav, name, deepest, hover) } else { vec![] };
+
+    app(|a| {
+        a.panes[p].crumbs = crumbs;
+        a.panes[p].strip = strip;
+        a.panes[p].plus = plus;
+    });
+}
+
+/// The tab strip of a pane; returns where each tab and the "+" were drawn.
+#[allow(clippy::too_many_arguments)]
+fn paint_strip(
+    dc: HDC, rc: RECT, labels: &[String], cur: usize, active: bool, closes: bool, hover: Option<TabHit>, drop: Option<i32>,
+) -> (Vec<RECT>, RECT) {
+    let (t, th) = (theme(), tab_h());
     fill(dc, RECT { bottom: th, ..rc }, t.tab);
     let rule = if t.brutal() { s(2) } else { 1 };
     fill(dc, RECT { left: 0, top: th - rule, right: rc.right, bottom: th }, t.border());
@@ -2163,9 +2226,8 @@ fn paint_pane(dc: HDC, rc: RECT, host: HWND) {
     // the × takes the place of the right padding, and a little more
     let extra = if closes { s(14) } else { 0 };
     let want: Vec<i32> = labels.iter().map(|l| (text_width(dc, l) + 2 * pad + extra).clamp(s(72), s(220))).collect();
-    let plus_w = if TABS.get() { s(30) } else { 0 };
     let strip: Vec<RECT> =
-        layout::tabs(&want, rc.right - plus_w - s(6)).into_iter().map(|(x, w)| RECT { left: x, top: 0, right: x + w, bottom: th }).collect();
+        layout::tabs(&want, rc.right - s(36)).into_iter().map(|(x, w)| RECT { left: x, top: 0, right: x + w, bottom: th }).collect();
     // the current tab last, so its feet lie over its neighbours
     for i in (0..strip.len()).filter(|&i| i != cur).chain([cur]) {
         let r = &strip[i];
@@ -2227,63 +2289,51 @@ fn paint_pane(dc: HDC, rc: RECT, host: HWND) {
     if let Some(x) = drop {
         fill(dc, RECT { left: (x - s(1)).max(0), top: s(4), right: x + s(2), bottom: th - s(4) }, t.accent);
     }
-    let mut plus = RECT::default();
-    if TABS.get() {
-        let x = strip.last().map_or(0, |r| r.right) + s(3);
-        plus = RECT { left: x, top: mid - s(13), right: x + s(26), bottom: mid + s(13) };
-        if hover == Some(TabHit::Plus) {
-            round(dc, plus, theme::mix(t.tab, t.fg, 0.12));
-        }
-        glyph(dc, plus, G_ADD, if hover == Some(TabHit::Plus) { t.fg } else { t.dim() }, ICON_SM.get());
+    let x = strip.last().map_or(0, |r| r.right) + s(3);
+    let plus = RECT { left: x, top: mid - s(13), right: x + s(26), bottom: mid + s(13) };
+    if hover == Some(TabHit::Plus) {
+        round(dc, plus, theme::mix(t.tab, t.fg, 0.12));
     }
-
-    fill(dc, RECT { left: 0, top: th, right: rc.right, bottom: th + ah }, t.bg);
-    let (btns, bx) = addr_row(rc.right);
-    for (c, r) in btns {
-        if matches!(hover, Some(TabHit::Btn(h, _)) if h == c) {
-            round(dc, r, theme::mix(t.bg, t.fg, 0.12));
-        }
-        glyph(dc, r, pane_glyph(c), t.fg, ICON_MD.get());
-    }
-    fill(dc, bx, t.input);
-    let focused = unsafe { GetFocus() } == focus_addr;
-    frame(dc, bx, if focused { t.accent } else { t.border() }, if t.brutal() { s(2) } else { 1 });
-    let crumbs = if CRUMBS.get() && !typing { paint_crumbs(dc, bx, &nav, hover) } else { vec![] };
-
-    app(|a| {
-        a.panes[p].crumbs = crumbs;
-        a.panes[p].strip = strip;
-        a.panes[p].plus = plus;
-    });
+    glyph(dc, plus, G_ADD, if hover == Some(TabHit::Plus) { t.fg } else { t.dim() }, ICON_SM.get());
+    (strip, plus)
 }
 
-/// The folders of the open path as buttons in the address box `bx`; returns where each was drawn.
-fn paint_crumbs(dc: HDC, bx: RECT, nav: &Nav, hover: Option<TabHit>) -> Vec<(String, RECT)> {
+/// The folders of the open path as buttons in the address box `bx`; returns where each was drawn. They deepen
+/// from a pale tint to the accent colour, on one scale for all panes: a level has the same colour in each, and
+/// the `deepest` folder on the screen the strongest. The open folder is bold, under its own `name` if it has one.
+fn paint_crumbs(dc: HDC, bx: RECT, nav: &Nav, name: Option<String>, deepest: usize, hover: Option<TabHit>) -> Vec<(String, RECT)> {
     let t = theme();
     let mut parts = crumbs::parts(&nav.path);
     if parts.is_empty() && !nav.path.is_empty() {
         parts.push((if nav.display.is_empty() { nav.path.clone() } else { nav.display.clone() }, nav.path.clone()));
     }
-    let (pad, sep) = (s(6), s(12));
-    let widths: Vec<i32> = parts.iter().map(|p| text_width(dc, &p.0) + 2 * pad).collect();
+    if let (Some(name), Some(last)) = (name, parts.last_mut()) {
+        last.0 = name;
+    }
+    let (pad, sep, len) = (s(8), s(12), parts.len());
+    let font = |i: usize| if i + 1 == len { BOLD.get() } else { FONT.get() };
+    let widths: Vec<i32> = parts.iter().enumerate().map(|(i, p)| width_in(dc, &p.0, font(i)) + 2 * pad).collect();
     let dots = text_width(dc, "…") + 2 * pad;
     let (mut x, right) = (bx.left + s(3), bx.right - s(3));
     let first = crumbs::first_shown(&widths, sep, dots, right - x);
-    let folded = (first > 0).then(|| ("…".to_string(), String::new(), dots));
-    let shown = parts.into_iter().zip(widths).skip(first).map(|((label, full), w)| (label, full, w));
+    let folded = (first > 0).then(|| ("…".to_string(), String::new(), dots, None));
+    let shown = parts.into_iter().zip(widths).enumerate().skip(first).map(|(i, ((label, full), w))| (label, full, w, Some(i)));
     let mut out: Vec<(String, RECT)> = vec![];
-    for (label, full, w) in folded.into_iter().chain(shown) {
+    for (label, full, w, level) in folded.into_iter().chain(shown) {
         if !out.is_empty() {
             let r = RECT { left: x, right: (x + sep).min(right), ..bx };
             glyph(dc, r, G_RIGHT, t.dim(), ICON_XS.get());
             x += sep;
         }
-        let r = RECT { left: x, top: bx.top + s(2), right: (x + w).min(right).max(x), bottom: bx.bottom - s(2) };
-        if hover == Some(TabHit::Crumb(out.len())) {
-            round(dc, r, theme::mix(t.input, t.fg, 0.12));
+        let r = RECT { left: x, top: bx.top + s(3), right: (x + w).min(right).max(x), bottom: bx.bottom - s(3) };
+        let hot = hover == Some(TabHit::Crumb(out.len()));
+        let bg = level.map_or(t.input, |i| t.depth(i, deepest));
+        if level.is_some() || hot {
+            let c = if hot { theme::mix(bg, t.fg, 0.14) } else { bg };
+            soft_round(dc, r, if round_ui() { (r.bottom - r.top) / 2 } else if t.brutal() { 0 } else { s(3) }, c);
         }
         let inner = RECT { left: r.left + pad, right: (r.right - pad).max(r.left + pad), ..r };
-        text(dc, inner, &label, t.fg, FONT.get(), DT_LEFT | DT_END_ELLIPSIS);
+        text(dc, inner, &label, t.ink(bg), level.map_or(FONT.get(), font), DT_LEFT | DT_END_ELLIPSIS);
         out.push((full, r));
         x += w;
     }
@@ -2797,12 +2847,17 @@ fn tab_close_rect(r: &RECT) -> RECT {
 fn tab_hit(p: usize, x: i32, y: i32) -> Option<TabHit> {
     app(|a| {
         let pane = &a.panes[p];
+        // the only tab of the only pane cannot close, so it shows no ×
+        let closes = pane.tabs.len() > 1 || a.layout.n > 1;
         if y >= tab_h() {
             let mut rc = RECT::default();
             unsafe {
                 let _ = GetClientRect(pane.host, &mut rc);
             }
-            let (btns, bx) = addr_row(rc.right);
+            let (btns, bx, close) = addr_row(rc.right, closes);
+            if close.is_some_and(|r| contains(&r, x, y)) {
+                return Some(TabHit::Close(pane.cur));
+            }
             if let Some((c, r)) = btns.into_iter().find(|(_, r)| contains(r, x, y)) {
                 return Some(TabHit::Btn(c, r));
             }
@@ -2814,8 +2869,6 @@ fn tab_hit(p: usize, x: i32, y: i32) -> Option<TabHit> {
         if contains(&pane.plus, x, y) {
             return Some(TabHit::Plus);
         }
-        // the only tab of the only pane cannot close, so it shows no ×
-        let closes = pane.tabs.len() > 1 || a.layout.n > 1;
         Some(match pane.strip.iter().position(|r| contains(r, x, y)) {
             Some(i) if closes && contains(&tab_close_rect(&pane.strip[i]), x, y) => TabHit::Close(i),
             Some(i) => TabHit::Tab(i),
@@ -2829,15 +2882,21 @@ fn start_rename(p: usize, t: usize) {
     commit_rename(true);
     let Some(Some((host, label, r))) = app(|a| {
         let pane = &a.panes[p];
-        Some((pane.host, pane.tabs.get(t)?.label(), pane.strip.get(t).copied().unwrap_or_default()))
+        // without a tab the box goes over the folder's button
+        let at = if TABS.get() { pane.strip.get(t).copied() } else { pane.crumbs.last().map(|c| c.1) };
+        Some((pane.host, pane.tabs.get(t)?.label(), at.unwrap_or_default()))
     }) else {
         return;
     };
     let edit = child(w!("EDIT"), &label, WS_BORDER | WINDOW_STYLE(ES_AUTOHSCROLL as u32), host, 0);
     unsafe {
         let h = s(24);
-        let y = (tab_h() - h) / 2;
-        let _ = SetWindowPos(edit, Some(HWND_TOP), r.left + s(4), y, (r.right - r.left - s(8)).max(s(140)), h, SWP_SHOWWINDOW);
+        let y = (if TABS.get() { tab_h() } else { addr_h() } - h) / 2;
+        let mut rc = RECT::default();
+        let _ = GetClientRect(host, &mut rc);
+        let w = (r.right - r.left - s(8)).max(s(140));
+        let x = (r.left + s(4)).min(rc.right - w - s(4)).max(0);
+        let _ = SetWindowPos(edit, Some(HWND_TOP), x, y, w, h, SWP_SHOWWINDOW);
         let _ = SetFocus(Some(edit));
     }
     send(edit, EM_SETSEL, 0, -1);
@@ -2903,6 +2962,8 @@ fn tab_menu(p: usize, t: usize, pt: POINT) {
     ];
     if !TABS.get() {
         items.drain(..2);
+        // a double-click there opens the folder instead of renaming
+        items[0].1 = tr(T::TabRename).split('\t').next().unwrap_or_default().into();
     }
     match popup(&items, pt) {
         1 => new_tab(p, None),
@@ -5306,7 +5367,7 @@ fn spot_rect(step: usize) -> Option<RECT> {
         let pane = a.rects.first().copied();
         match INTRO[step].0 {
             Spot::Bar(cmds) => union(&mut a.bar.iter().filter(|(c, _)| cmds.contains(c)).map(|b| b.1)),
-            Spot::Tabs => pane.map(|r| RECT { bottom: r.top + tab_h(), ..r }),
+            Spot::Tabs => pane.map(|r| RECT { bottom: r.top + if TABS.get() { tab_h() } else { addr_h() }, ..r }),
             Spot::Addr => pane.map(|r| RECT { top: r.top + tab_h(), bottom: r.top + tab_h() + addr_h(), ..r }),
         }
     })
@@ -6163,6 +6224,8 @@ extern "system" fn pane_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LR
                         (WM_LBUTTONDBLCLK, Some(TabHit::Strip)) if TABS.get() => new_tab(p, None),
                         (WM_LBUTTONUP, Some(TabHit::Close(t))) | (WM_MBUTTONUP, Some(TabHit::Tab(t) | TabHit::Close(t))) => close_tab(p, t),
                         (WM_RBUTTONUP, Some(TabHit::Tab(t) | TabHit::Close(t))) => tab_menu(p, t, screen_pt(hwnd, x, y)),
+                        // without a tab its menu is on the address row
+                        (WM_RBUTTONUP, Some(TabHit::Crumb(_) | TabHit::Addr)) if !TABS.get() => tab_menu(p, 0, screen_pt(hwnd, x, y)),
                         // the button-down already made this pane active
                         (WM_LBUTTONUP, Some(TabHit::Crumb(i))) => crumb_click(p, i),
                         (WM_LBUTTONUP, Some(TabHit::Addr)) => edit_address(p),
