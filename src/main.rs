@@ -15,6 +15,7 @@ mod net;
 mod presets;
 mod session;
 mod spot;
+mod status;
 mod sticky;
 mod theme;
 mod tray;
@@ -61,6 +62,8 @@ const THIS_PC: &str = "::{20D04FE0-3AEA-1069-A2D8-08002B30309D}";
 const QUICK_ACCESS: &str = "::{679F85CB-0220-4080-B29B-5540CC05AAB6}";
 const WM_APP_NAV: u32 = WM_APP + 1;
 const WM_APP_TREE: u32 = WM_APP + 2;
+/// a folder did not open; lParam is a Box<String> of its path
+const WM_APP_FAILED: u32 = WM_APP + 5;
 /// the shell says Quick access changed
 const WM_APP_QUICK: u32 = WM_APP + 10;
 /// a direct search's results: wparam = its WALK number, lparam = a boxed net::Batch
@@ -485,6 +488,7 @@ fn style_view(v: &IShellView) {
             let hdr = HWND(send(lv, LVM_GETHEADER, 0, 0) as _);
             let _ = SetWindowTheme(hdr, if t.dark { w!("DarkMode_ItemsView") } else { w!("ItemsView") }, None);
             let _ = SetWindowSubclass(lv, Some(header_text), 1, 0);
+            let _ = SetWindowSubclass(dv, Some(status::view_proc), 1, 0);
         }
     }
 }
@@ -981,7 +985,6 @@ impl IExplorerBrowserEvents_Impl for NavEvents_Impl {
                 let _ = unsafe { fv.SetViewModeAndIconSize(FVM_TILE, 48) };
             }
             style_view(v);
-            probe(v);
         }
         Ok(())
     }
@@ -998,8 +1001,16 @@ impl IExplorerBrowserEvents_Impl for NavEvents_Impl {
         }
         Ok(())
     }
-    fn OnNavigationFailed(&self, _: *const ITEMIDLIST) -> Result<()> {
+    fn OnNavigationFailed(&self, pidl: *const ITEMIDLIST) -> Result<()> {
         thaw(HWND(self.view as _), true);
+        if !pidl.is_null() {
+            let path = Box::into_raw(Box::new(names_of(pidl).0));
+            unsafe {
+                if PostMessageW(Some(HWND(self.notify as _)), WM_APP_FAILED, WPARAM(0), LPARAM(path as isize)).is_err() {
+                    drop(Box::from_raw(path));
+                }
+            }
+        }
         Ok(())
     }
 }
@@ -1186,6 +1197,7 @@ impl Cmd {
             Cmd::Back => keys::Act::Back,
             Cmd::Forward => keys::Act::Forward,
             Cmd::Up => keys::Act::Up,
+            Cmd::Refresh => keys::Act::Refresh,
             Cmd::Search => keys::Act::Search,
             Cmd::Tree => keys::Act::Tree,
             _ => return tr(t).into(),
@@ -3293,6 +3305,24 @@ fn side_button(back: bool) {
     navigate(if back { SBSP_NAVIGATEBACK } else { SBSP_NAVIGATEFORWARD });
 }
 
+/// `path` did not open here. When that is for lack of rights, which Explorer may have where other programs do
+/// not (a protected drive lets in only the programs its administrator lists), offers to open it there.
+fn open_outside(main: HWND, path: &str) {
+    thread_local!(static ASKING: Cell<bool> = const { Cell::new(false) });
+    let virt = path.starts_with("::");
+    let denied = virt || std::fs::read_dir(path).is_err_and(|e| e.kind() == std::io::ErrorKind::PermissionDenied);
+    if path.is_empty() || !denied || ASKING.replace(true) {
+        return;
+    }
+    let name = if virt { "" } else { path };
+    let ask = tr(T::Denied).replace("{path}", name);
+    let yes = unsafe { MessageBoxW(Some(main), &HSTRING::from(ask), w!("localChrome"), MB_YESNO | MB_ICONINFORMATION) } == IDYES;
+    ASKING.set(false);
+    if yes && std::process::Command::new("explorer.exe").arg(if virt { format!("shell:{path}") } else { path.into() }).spawn().is_err() {
+        beep();
+    }
+}
+
 fn refresh_view() {
     if let Some((_, eb)) = active_eb() {
         unsafe {
@@ -3392,7 +3422,7 @@ fn run_cmd(c: Cmd, below: POINT) {
             }
             Cmd::Tree => toggle_tree(),
             Cmd::Help => open_intro(true),
-            Cmd::Preset(i) => presets::new_window(i),
+            Cmd::Preset(i) => presets::show(i),
             Cmd::PresetAdd => presets::add(),
             Cmd::PresetMore => presets::more(false, below),
         }
@@ -5120,6 +5150,7 @@ fn act_text(a: keys::Act) -> T {
         Act::Back => T::TipBack,
         Act::Forward => T::TipForward,
         Act::Up => T::TipUp,
+        Act::Refresh => T::TipRefresh,
         Act::LayoutN => T::ActLayoutN,
         Act::Tree => T::TipTree,
         Act::Search => T::TipSearch,
@@ -5764,7 +5795,7 @@ fn handle_key(msg: &MSG) -> bool {
                     focus_view(&eb);
                 }
             }
-            _ if !ctrl && !alt => return false,
+            _ if !ctrl && !alt && !keys::function_key(vk.0 as u32) => return false,
             _ => {}
         }
         if matches!(vk, VK_RETURN | VK_ESCAPE) {
@@ -5797,7 +5828,7 @@ fn handle_key(msg: &MSG) -> bool {
 
     let Some((act, n)) = KEYS.with_borrow(|m| keys::find(m, pressed)) else { return false };
     // keys without Ctrl or Alt type in boxes and pick files by name, so they only act in a folder view
-    if !ctrl && !alt && (focus_class_is_edit() || pane_of(focus).is_none()) {
+    if !ctrl && !alt && !keys::function_key(vk.0 as u32) && (focus_class_is_edit() || pane_of(focus).is_none()) {
         return false;
     }
     run_act(act, n, active);
@@ -5829,6 +5860,7 @@ fn run_act(act: keys::Act, n: usize, p: usize) {
         Act::Back => navigate(SBSP_NAVIGATEBACK),
         Act::Forward => navigate(SBSP_NAVIGATEFORWARD),
         Act::Up => navigate(SBSP_PARENT),
+        Act::Refresh => refresh_view(),
         Act::LayoutN if n <= MAX_PANES => set_layout(n),
         Act::LayoutN => {}
         Act::Tree => toggle_tree(),
@@ -6029,6 +6061,7 @@ extern "system" fn main_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LR
                 });
             }
             WM_PAINT => buffered(hwnd, paint_main),
+            WM_APP_FAILED => open_outside(hwnd, &Box::from_raw(lp.0 as *mut String)),
             WM_APP_NAV => {
                 refresh_labels();
                 try_pending_select();
@@ -6534,6 +6567,7 @@ fn main() -> Result<()> {
             Some(inst()),
             None,
         )?;
+        presets::mark(main);
         DPI.set(GetDpiForWindow(main).max(96) as i32);
         make_fonts();
 
@@ -6708,62 +6742,5 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(f.exts(), ["docx", "doc", "dwg"]);
-    }
-}
-
-fn plog(t: String) {
-    use std::io::Write;
-    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open("C:\\probe.log") {
-        let _ = writeln!(f, "{t}");
-    }
-}
-const fn sp(pid: u32) -> PROPERTYKEY {
-    PROPERTYKEY { fmtid: GUID::from_u128(0xE77E90DF_6271_4F5B_834F_2DD1F245DDA4), pid }
-}
-fn probe(v: &IShellView) {
-    unsafe {
-        let cm = v.cast::<IColumnManager>();
-        plog(format!("cm {:?}", cm.is_ok()));
-        if let Ok(cm) = cm {
-            let n = cm.GetColumnCount(CM_ENUM_VISIBLE).unwrap_or(0);
-            let mut k = vec![PROPERTYKEY::default(); n as usize];
-            plog(format!("get {:?}", cm.GetColumns(CM_ENUM_VISIBLE, &mut k)));
-            k.insert(1.min(k.len()), sp(4));
-            k.insert(1.min(k.len()), sp(3));
-            k.insert(1.min(k.len()), sp(2));
-            plog(format!("set {n} {:?}", cm.SetColumns(&k)));
-        }
-        if let Ok(dv) = v.GetWindow() {
-            let _ = SetWindowSubclass(dv, Some(spy), 77, 0);
-        }
-        for f in ["C:\\probe\\file1.txt", "C:\\probe\\file2.txt", "C:\\probe\\file3.txt"] {
-            let it: Result<IShellItem2> = SHCreateItemFromParsingName(&HSTRING::from(f), None);
-            if let Ok(it) = it {
-                use windows::Win32::UI::Shell::PropertiesSystem::*;
-                let ps: Result<IPropertyStore> = it.GetPropertyStore(GPS_DEFAULT);
-                plog(format!("ps {:?}", ps.is_ok()));
-                if let Ok(ps) = ps {
-                    for p in 2..12 {
-                        if let Ok(x) = ps.GetValue(&sp(p)) {
-                            plog(format!("{f} pid {p} vt {:?} {:?}", x.vt(), u32::try_from(&x)));
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-unsafe extern "system" fn spy(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM, _: usize, _: usize) -> LRESULT {
-    unsafe {
-        if msg == WM_NOTIFY {
-            let nm = &*(lp.0 as *const NMHDR);
-            if nm.code == NM_CUSTOMDRAW {
-                let cd = &*(lp.0 as *const NMLVCUSTOMDRAW);
-                let r = DefSubclassProc(h, msg, wp, lp);
-                plog(format!("cd stage {:x} item {} sub {} rc {:?} -> {:x}", cd.nmcd.dwDrawStage.0, cd.nmcd.dwItemSpec, cd.iSubItem, cd.nmcd.rc, r.0));
-                return r;
-            }
-        }
-        DefSubclassProc(h, msg, wp, lp)
     }
 }

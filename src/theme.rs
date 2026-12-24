@@ -148,20 +148,15 @@ impl Theme {
         out
     }
 
-    /// App logo, n×n ARGB rows top-down on a clear background: on a tile in the accent colour,
-    /// a folder with two browser tabs whose front is split into three panes.
+    /// App logo, n×n ARGB rows top-down on a clear background. An L, which is also the elbow a folder tree
+    /// draws, and the one folder it leads to. The same in every theme; all edges fall on whole pixels at 16.
     pub fn logo(&self, n: usize) -> Vec<u32> {
-        let front = self.on_accent();
-        let behind = mix(self.accent, front, 0.55);
-        // rounded rects (x0, y0, x1, y1, r) and colour on a 32 grid, painted in order.
-        // The splits are 2 wide, one whole pixel at 16.
-        let shapes: [([f32; 5], u32); 6] = [
-            ([1.0, 1.0, 31.0, 31.0, 7.0], self.accent),
-            ([14.0, 8.0, 23.0, 14.0, 2.0], behind),
-            ([6.0, 6.0, 16.0, 14.0, 2.0], front),
-            ([6.0, 10.0, 26.0, 26.0, 2.0], front),
-            ([14.0, 14.0, 16.0, 26.0, 0.0], self.accent),
-            ([16.0, 18.0, 26.0, 20.0, 0.0], self.accent),
+        // rounded rects (x0, y0, x1, y1, r) and colour on a 32 grid, painted in order
+        let shapes: [([f32; 5], u32); 4] = [
+            ([1.0, 1.0, 31.0, 31.0, 7.0], 0x0B0D12),
+            ([6.0, 6.0, 10.0, 26.0, 0.0], 0xFFFFFF),
+            ([6.0, 22.0, 26.0, 26.0, 0.0], 0xFFFFFF),
+            ([14.0, 6.0, 26.0, 18.0, 0.0], 0x1A7BFF),
         ];
         let inside = |x: f32, y: f32, p: &[f32; 5]| {
             let [x0, y0, x1, y1, r] = *p;
@@ -228,18 +223,15 @@ mod tests {
     }
 
     #[test]
-    fn logo_is_a_split_folder_on_a_tile() {
-        for t in THEMES {
-            let px = t.logo(32);
-            let at = |x: usize, y: usize| px[y * 32 + x];
+    fn logo_is_an_l_and_a_folder_on_a_tile() {
+        for n in [16, 32] {
+            let px = THEMES[0].logo(n);
+            let at = |x: usize, y: usize| px[y * n / 32 * n + x * n / 32];
             assert_eq!(at(0, 0), 0); // transparent corner
-            assert_eq!(at(4, 16), 0xFF00_0000 | t.accent); // tile
-            for (x, y) in [(10, 8), (10, 20), (20, 16), (20, 23)] {
-                assert_eq!(at(x, y), 0xFF00_0000 | t.on_accent(), "{} {x},{y}", t.name); // tab and panes
-            }
-            assert_eq!([at(15, 20), at(20, 19)], [0xFF00_0000 | t.accent; 2]); // the splits
+            assert_eq!([at(12, 12), at(20, 20)], [0xFF0B_0D12; 2]); // tile between the two
+            assert_eq!([at(8, 8), at(8, 24), at(24, 24)], [0xFFFF_FFFF; 3]);
+            assert_eq!([at(14, 6), at(24, 16)], [0xFF1A_7BFF; 2]);
         }
-        assert_eq!(THEMES[0].logo(16).len(), 256);
     }
 
     #[test]
