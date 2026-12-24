@@ -10,19 +10,19 @@ use windows::Win32::System::Threading::{PROCESS_NAME_WIN32, QueryFullProcessImag
 
 /// Messages from the tray icon; lParam is the mouse message.
 pub const WM_APP_TRAY: u32 = WM_APP + 3;
-// WM_COMMAND ids of the main window: the tray menu's choices, and ID_SHOW from a second explite
+// WM_COMMAND ids of the main window: the tray menu's choices, and ID_SHOW from a second localChrome
 pub const ID_SHOW: u16 = 210;
 pub const ID_PREFS: u16 = 211;
 pub const ID_QUIT: u16 = 212;
-/// Command-line word that starts explite in the tray with no window.
+/// Command-line word that starts localChrome in the tray with no window.
 pub const ARG: &str = "--tray";
-/// Command-line word that ends every running explite started from this same exe; the installer uses it.
+/// Command-line word that ends every running localChrome started from this same exe; the installer uses it.
 pub const QUIT: &str = "--quit";
 
-/// Window property of the one explite per profile that owns the tray icon and the global key.
-const MARK: PCWSTR = w!("explite.resident");
+/// Window property of the one localChrome per profile that owns the tray icon and the global key.
+const MARK: PCWSTR = w!("localChrome.resident");
 const RUN: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Run");
-const RUN_NAME: PCWSTR = w!("explite");
+const RUN_NAME: PCWSTR = w!("localChrome");
 
 thread_local! {
     /// the user's "closing the window keeps it in the tray" setting
@@ -31,7 +31,7 @@ thread_local! {
     pub static TOLD: Cell<bool> = const { Cell::new(false) };
     static RESIDENT: Cell<bool> = const { Cell::new(false) };
     static QUITTING: Cell<bool> = const { Cell::new(false) };
-    /// how the window first appears, while explite started in the tray and was not opened yet
+    /// how the window first appears, while localChrome started in the tray and was not opened yet
     static SHOW_AS: Cell<Option<SHOW_WINDOW_CMD>> = const { Cell::new(None) };
     /// which of the global action's two keys another program holds
     static TAKEN: Cell<[bool; 2]> = const { Cell::new([false; 2]) };
@@ -49,14 +49,14 @@ fn profile() -> HANDLE {
 fn resident() -> Option<HWND> {
     let mut h = None;
     loop {
-        h = Some(unsafe { FindWindowExW(None, h, w!("ExpliteMain"), None) }.ok().filter(|w| !w.is_invalid())?);
+        h = Some(unsafe { FindWindowExW(None, h, w!("LocalChromeMain"), None) }.ok().filter(|w| !w.is_invalid())?);
         if unsafe { GetPropW(h?, MARK) } == profile() {
             return h;
         }
     }
 }
 
-/// True when an explite already in the tray takes over this start, so this process can end.
+/// True when an localChrome already in the tray takes over this start, so this process can end.
 pub fn hand_over(background: bool, folders: bool) -> bool {
     let Some(h) = resident() else { return false };
     if background {
@@ -81,13 +81,13 @@ fn same_exe(p: HANDLE) -> bool {
     ok && std::env::current_exe().is_ok_and(|e| e.to_string_lossy().to_lowercase() == wstr(&buf).to_lowercase())
 }
 
-/// Asks every explite of this exe to save and quit, and waits. One still busy after 5 seconds (it lets a
+/// Asks every localChrome of this exe to save and quit, and waits. One still busy after 5 seconds (it lets a
 /// network scan finish) has saved its session long before, so it is ended.
 pub fn quit_all() {
     let mut open = vec![];
     let mut h = None;
     unsafe {
-        while let Some(w) = FindWindowExW(None, h, w!("ExpliteMain"), None).ok().filter(|w| !w.is_invalid()) {
+        while let Some(w) = FindWindowExW(None, h, w!("LocalChromeMain"), None).ok().filter(|w| !w.is_invalid()) {
             h = Some(w);
             let mut pid = 0;
             GetWindowThreadProcessId(w, Some(&mut pid));
@@ -109,8 +109,8 @@ pub fn quit_all() {
             }
             let _ = CloseHandle(p);
         }
-        // the bundled Everything runs on without explite otherwise
-        if find_class("ExpliteMain").is_none() {
+        // the bundled Everything runs on without localChrome otherwise
+        if find_class("LocalChromeMain").is_none() {
             end_net();
             if ev_running(everything::BUNDLED_CLASS) {
                 stop_everything(Ev::Local);
@@ -119,7 +119,7 @@ pub fn quit_all() {
     }
 }
 
-/// Takes the tray icon and the global key, unless another explite of this profile has them.
+/// Takes the tray icon and the global key, unless another localChrome of this profile has them.
 /// shortcut: a second window does not take over when the first one quits; do so if people run several.
 pub fn start(main: HWND) {
     if resident().is_some() {
@@ -140,7 +140,7 @@ pub fn start(main: HWND) {
 /// Shows a notification from the tray icon.
 fn notify(main: HWND, kind: NOTIFY_ICON_INFOTIP_FLAGS, text: &str) {
     let mut d = NOTIFYICONDATAW { uFlags: NIF_INFO, dwInfoFlags: kind, ..data(main) };
-    put(&mut d.szInfoTitle, "explite");
+    put(&mut d.szInfoTitle, "localChrome");
     put(&mut d.szInfo, text);
     unsafe {
         let _ = Shell_NotifyIconW(NIM_MODIFY, &d);
@@ -184,7 +184,7 @@ pub fn icon(main: HWND, op: NOTIFY_ICON_MESSAGE) {
         hIcon: HICON(send(main, WM_GETICON, ICON_SMALL as usize, 0) as _),
         ..data(main)
     };
-    put(&mut d.szTip, &with_keys("explite", keys::Act::Spotlight, " (", ")"));
+    put(&mut d.szTip, &with_keys("localChrome", keys::Act::Spotlight, " (", ")"));
     unsafe {
         let _ = Shell_NotifyIconW(op, &d);
     }
@@ -269,7 +269,7 @@ pub fn start_hidden(cmd: SHOW_WINDOW_CMD) {
     SHOW_AS.set(Some(if cmd == SW_SHOWMAXIMIZED { cmd } else { SW_SHOWNORMAL }));
 }
 
-/// The window was last maximized but has not been shown since explite started in the tray.
+/// The window was last maximized but has not been shown since localChrome started in the tray.
 pub fn waits_maximized() -> bool {
     SHOW_AS.get() == Some(SW_SHOWMAXIMIZED)
 }

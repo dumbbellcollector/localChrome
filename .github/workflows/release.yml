@@ -1,4 +1,4 @@
-# Pushing a tag like v0.1.0 tests and builds explite, then puts the zip under Releases.
+# Pushing a tag like v0.1.0 tests and builds localChrome, then puts the zip under Releases.
 name: release
 on:
   push:
@@ -24,11 +24,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $zip = "explite-$env:GITHUB_REF_NAME.zip"
-          Compress-Archive target/release/explite.exe, LICENSE, THIRD-PARTY-NOTICES.txt $zip
+          $zip = "localChrome-$env:GITHUB_REF_NAME.zip"
+          Compress-Archive target/release/localChrome.exe, LICENSE, THIRD-PARTY-NOTICES.txt $zip
           "$((Get-FileHash $zip).Hash.ToLower())  $zip" | Set-Content "$zip.sha256"
-          $setup = "explite-setup.exe"
+          $setup = "localChrome-setup.exe"
           Copy-Item "installer/Output/$setup" .
           "$((Get-FileHash $setup).Hash.ToLower())  $setup" | Set-Content "$setup.sha256"
-          gh release create $env:GITHUB_REF_NAME $zip "$zip.sha256" $setup "$setup.sha256" --title "explite $env:GITHUB_REF_NAME" --notes-file .github/release-notes.md
+          gh release create $env:GITHUB_REF_NAME $zip "$zip.sha256" $setup "$setup.sha256" --title "localChrome $env:GITHUB_REF_NAME" --notes-file .github/release-notes.md
           if ($LASTEXITCODE) { throw "gh release create failed" }

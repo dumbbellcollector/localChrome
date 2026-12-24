@@ -1,8 +1,8 @@
-//! Session file: a tab-separated text file under %APPDATA%\explite.
+//! Session file: a tab-separated text file under %APPDATA%\localChrome.
 //! Windows paths cannot hold tabs or newlines, and tab names are stripped of them.
 
 use crate::groups::{self, Group};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct TabS {
@@ -46,7 +46,7 @@ pub struct Session {
     pub round: bool,
     /// the address row shows each folder of the path as a button
     pub crumbs: bool,
-    /// closing the window keeps explite in the tray
+    /// closing the window keeps localChrome in the tray
     pub tray: bool,
     /// the note that the closed window stays in the tray was shown
     pub tray_told: bool,
@@ -240,7 +240,24 @@ impl Session {
 }
 
 pub fn file() -> Option<PathBuf> {
-    Some(PathBuf::from(std::env::var_os("APPDATA")?).join("explite").join("session.txt"))
+    Some(PathBuf::from(std::env::var_os("APPDATA")?).join("localChrome").join("session.txt"))
+}
+
+/// localChrome began as explite. On the first start its settings are copied over; explite's own stay as they are.
+pub fn import() {
+    let Some(new) = file().and_then(|f| Some(f.parent()?.to_path_buf())) else { return };
+    adopt(&new.with_file_name("explite"), &new);
+}
+
+fn adopt(old: &Path, new: &Path) {
+    if new.exists() || !old.join("session.txt").exists() || std::fs::create_dir_all(new).is_err() {
+        return;
+    }
+    let _ = std::fs::copy(old.join("session.txt"), new.join("session.txt"));
+    if let Ok(p) = std::fs::read_to_string(old.join("presets.txt")) {
+        // starting with Windows is registered per program, so no preset is marked for it yet
+        let _ = std::fs::write(new.join("presets.txt"), p.replace("\npreset\t1\t", "\npreset\t0\t"));
+    }
 }
 
 pub fn load() -> Option<Session> {
@@ -303,6 +320,23 @@ mod tests {
                 },
             ],
         }
+    }
+
+    #[test]
+    fn explite_settings_are_copied_once() {
+        let root = std::env::temp_dir().join(format!("localChrome-adopt-{}", std::process::id()));
+        let (old, new) = (root.join("explite"), root.join("localChrome"));
+        std::fs::create_dir_all(&old).unwrap();
+        adopt(&old, &new);
+        assert!(!new.exists(), "nothing to copy");
+        std::fs::write(old.join("session.txt"), "a").unwrap();
+        std::fs::write(old.join("presets.txt"), "explite-presets\t1\npreset\t1\tx\n").unwrap();
+        adopt(&old, &new);
+        assert_eq!(std::fs::read_to_string(new.join("presets.txt")).unwrap(), "explite-presets\t1\npreset\t0\tx\n");
+        std::fs::write(old.join("session.txt"), "b").unwrap();
+        adopt(&old, &new);
+        assert_eq!(std::fs::read_to_string(new.join("session.txt")).unwrap(), "a", "kept after the first start");
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

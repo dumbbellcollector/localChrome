@@ -1,5 +1,5 @@
 #![windows_subsystem = "windows"]
-//! explite: light multi-pane file explorer. Each tab hosts the Windows shell view
+//! localChrome: light multi-pane file explorer. Each tab hosts the Windows shell view
 //! (IExplorerBrowser), so overlays, context menus, WSL and UNC paths come from the shell.
 //! The title bar, toolbar and tab strips are drawn here so they follow the color theme.
 
@@ -625,7 +625,7 @@ fn fix_pins(dir: &std::path::Path, i: usize) {
     let (Ok(exe), Some(local)) = (std::env::current_exe(), std::env::var_os("LOCALAPPDATA")) else { return };
     let exe = exe.to_string_lossy().to_lowercase();
     // one file per theme, so the shell's icon cache never serves the old colours
-    let ico = PathBuf::from(local).join("explite").join(format!("icon-{i}.ico"));
+    let ico = PathBuf::from(local).join("localChrome").join(format!("icon-{i}.ico"));
     let Ok(entries) = std::fs::read_dir(dir) else { return };
     for lnk in entries.flatten().map(|e| e.path()) {
         if !lnk.extension().is_some_and(|e| e.eq_ignore_ascii_case("lnk")) {
@@ -1595,7 +1595,7 @@ fn transition(old: &comp::Shot, new: &comp::Shot, a: &Scene, b: &Scene, stage: R
 
 fn create_tab(host: HWND, path: &str, notify: HWND) -> Result<Tab> {
     unsafe {
-        let view = host_window(w!("ExpliteView"), host)?;
+        let view = host_window(w!("LocalChromeView"), host)?;
         let eb: IExplorerBrowser = CoCreateInstance(&ExplorerBrowser, None, CLSCTX_INPROC_SERVER)?;
         // The classic list view takes custom colors (dark themes); the default DirectUI view does not.
         if let Ok(o) = eb.cast::<IFolderViewOptions>() {
@@ -1626,7 +1626,7 @@ fn destroy_tab(t: Tab) {
 }
 
 fn create_pane(main: HWND, tip: HWND, paths: &[TabS], cur: usize, groups: &[Group]) -> Result<Pane> {
-    let host = host_window(w!("ExplitePane"), main)?;
+    let host = host_window(w!("LocalChromePane"), main)?;
     maildrop::register(host);
     add_tips(tip, host, &PANE_BTNS);
     let addr = child(w!("EDIT"), "", WINDOW_STYLE(ES_AUTOHSCROLL as u32), host, 0);
@@ -1643,7 +1643,7 @@ fn create_pane(main: HWND, tip: HWND, paths: &[TabS], cur: usize, groups: &[Grou
 
 fn create_search(main: HWND) -> Search {
     unsafe {
-        let host = host_window(w!("ExpliteSearch"), main).unwrap_or_default();
+        let host = host_window(w!("LocalChromeSearch"), main).unwrap_or_default();
         // Everything may run elevated; let its WM_COPYDATA replies through UIPI.
         let _ = ChangeWindowMessageFilterEx(host, WM_COPYDATA, MSGFLT_ALLOW, None);
         let query = child(w!("EDIT"), "", WINDOW_STYLE(ES_AUTOHSCROLL as u32), host, 0);
@@ -1684,7 +1684,7 @@ fn result_list(host: HWND) -> HWND {
 
 fn create_tree(main: HWND) -> Result<(HWND, INameSpaceTreeControl, HWND, HWND, u32)> {
     unsafe {
-        let host = host_window(w!("ExpliteView"), main)?;
+        let host = host_window(w!("LocalChromeView"), main)?;
         let tree: INameSpaceTreeControl = CoCreateInstance(&NamespaceTreeControl, None, CLSCTX_INPROC_SERVER)?;
         let style = NSTCS_HASEXPANDOS.0
             | NSTCS_ROOTHASEXPANDO.0
@@ -3249,7 +3249,7 @@ fn open_card(p: usize, g: u32) {
         let _ = GetMonitorInfoW(MonitorFromPoint(at, MONITOR_DEFAULTTONEAREST), &mut mi);
         let x = at.x.min(mi.rcWork.right - w).max(mi.rcWork.left);
         let y = at.y.min(mi.rcWork.bottom - h).max(mi.rcWork.top);
-        let Ok(card) = CreateWindowExW(WS_EX_TOOLWINDOW, w!("ExpliteGroupCard"), None, WS_POPUP, x, y, w, h, Some(main), None, Some(inst()), None) else {
+        let Ok(card) = CreateWindowExW(WS_EX_TOOLWINDOW, w!("LocalChromeGroupCard"), None, WS_POPUP, x, y, w, h, Some(main), None, Some(inst()), None) else {
             return;
         };
         CARD.set(card);
@@ -3633,18 +3633,18 @@ fn run_cmd(c: Cmd, below: POINT) {
 
 // ---------- Everything ----------
 
-/// Everything 1.4 portable (voidtools, MIT licence) carried inside explite.exe, so one file is enough to share.
+/// Everything 1.4 portable (voidtools, MIT licence) carried inside localChrome.exe, so one file is enough to share.
 const EVERYTHING_EXE: &[u8] = include_bytes!("../vendor/everything/everything.exe");
 const EVERYTHING_LICENSE: &[u8] = include_bytes!("../vendor/everything/License.txt");
 
-/// A copy in an `everything` folder next to explite.exe wins; otherwise the built-in copy is
-/// written to %LOCALAPPDATA%\explite\everything on first use, with its licence beside it.
+/// A copy in an `everything` folder next to localChrome.exe wins; otherwise the built-in copy is
+/// written to %LOCALAPPDATA%\localChrome\everything on first use, with its licence beside it.
 fn everything_exe() -> Option<PathBuf> {
     let side = std::env::current_exe().ok()?.with_file_name("everything").join("everything.exe");
     if side.exists() {
         return Some(side);
     }
-    let dir = PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("explite").join("everything");
+    let dir = PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("localChrome").join("everything");
     let exe = dir.join("everything.exe");
     if std::fs::metadata(&exe).map(|m| m.len()).ok() != Some(EVERYTHING_EXE.len() as u64) {
         std::fs::create_dir_all(&dir).ok()?;
@@ -3712,10 +3712,10 @@ impl Ev {
     fn instance(self) -> &'static str {
         if self == Ev::Local { everything::INSTANCE } else { everything::NET_INSTANCE }
     }
-    /// Settings and index live under %LOCALAPPDATA%\explite so the program folder can stay read-only.
+    /// Settings and index live under %LOCALAPPDATA%\localChrome so the program folder can stay read-only.
     fn file(self, ext: &str) -> Option<PathBuf> {
         let stem = if self == Ev::Local { "Everything" } else { "Everything-net" };
-        Some(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("explite").join(format!("{stem}.{ext}")))
+        Some(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("localChrome").join(format!("{stem}.{ext}")))
     }
 }
 
@@ -3771,13 +3771,13 @@ fn end_net() {
     NET_SINCE.set(None);
 }
 
-/// After the last explite window closed: lets a running network scan finish, so its index is kept.
+/// After the last localChrome window closed: lets a running network scan finish, so its index is kept.
 /// shortcut: a scan still running after 10 minutes is dropped and starts over next time (some NAS shares
 /// stall it for good); split the folder list over several runs if people register folders that large.
 fn finish_net() {
     let start = std::time::Instant::now();
     let scanning = || ev_running(everything::NET_CLASS) && net_indexing() && start.elapsed().as_secs() < 600;
-    let reopened = || find_class("ExpliteMain").is_some();
+    let reopened = || find_class("LocalChromeMain").is_some();
     while scanning() && !reopened() {
         unsafe {
             // COM's hidden windows still have to answer system broadcasts
@@ -3788,7 +3788,7 @@ fn finish_net() {
         }
         std::thread::sleep(std::time::Duration::from_millis(250));
     }
-    // another explite window goes on using it
+    // another localChrome window goes on using it
     if !reopened() {
         net_ipc(EV_SAVE, 10_000);
         end_net();
@@ -3814,7 +3814,7 @@ fn net_folders() -> Vec<String> {
 
 /// Starts the network instance when it is needed. With NET_STALE set it also restarts or stops one
 /// that runs with another list; its ini holds the list it runs with (written back on exit).
-/// Only then, or two explite windows with different lists would keep restarting it.
+/// Only then, or two localChrome windows with different lists would keep restarting it.
 fn sync_net() {
     let want = net_folders();
     let line = |t: &str| t.lines().find(|l| l.starts_with("folders=")).unwrap_or("folders=").to_string();
@@ -3873,7 +3873,7 @@ fn drives_arrived(mask: u32) {
 fn send_query(ev: HWND, host: HWND, reply: u32, q: &str) -> bool {
     let buf = everything::build_query(host.0 as usize as u32, reply, q, MAX_RESULTS);
     let cds = COPYDATASTRUCT { dwData: everything::COPYDATA_QUERY2W, cbData: buf.len() as u32, lpData: buf.as_ptr() as *mut _ };
-    // An Everything that is busy (finishing a scan before it exits) must not hang explite.
+    // An Everything that is busy (finishing a scan before it exits) must not hang localChrome.
     let mut ok = 0usize;
     let r = unsafe {
         SendMessageTimeoutW(
@@ -3901,7 +3901,7 @@ fn net_indexing() -> bool {
 
 /// About how many folders the network instance has listed since it started. Everything 1.4 reports no
 /// progress, but its count of I/O calls gives it away: measured over SMB, about 3,500 to start and 5 a folder.
-/// shortcut: folders with thousands of files take more calls and count as several; exact only if explite lists itself.
+/// shortcut: folders with thousands of files take more calls and count as several; exact only if localChrome lists itself.
 fn net_seen() -> Option<u64> {
     // after the first scan the calls also hold change watching and rescans
     if net_ipc(401, 50).is_some_and(|loaded| loaded != 0) {
@@ -4701,7 +4701,7 @@ fn open_pop(ui: Ui, date: bool, at: POINT) {
         // shown without taking the focus, like a combo box list; clicks elsewhere close it
         let Ok(pop) = CreateWindowExW(
             WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
-            w!("ExpliteFilterPop"),
+            w!("LocalChromeFilterPop"),
             None,
             WS_POPUP | WS_BORDER,
             x,
@@ -4940,7 +4940,7 @@ fn genie(pic: comp::Pic, win: RECT, open: bool) -> bool {
     let Ok(fx) = (unsafe {
         CreateWindowExW(
             WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST,
-            w!("ExpliteFx"),
+            w!("LocalChromeFx"),
             None,
             WS_POPUP,
             u.left,
@@ -5018,7 +5018,7 @@ fn open_settings() {
         let motion = motion_allowed();
         let Ok(hwnd) = CreateWindowExW(
             if motion { WS_EX_LAYERED } else { WINDOW_EX_STYLE::default() },
-            w!("ExpliteSettings"),
+            w!("LocalChromeSettings"),
             &HSTRING::from(tr(T::SettingsTitle)),
             style,
             (m.left + m.right - w) / 2,
@@ -5595,20 +5595,20 @@ fn spot_rect(step: usize) -> Option<RECT> {
     .flatten()
 }
 
-/// Starts the tour on page 1. `activate` is false when explite itself was started without taking the focus.
+/// Starts the tour on page 1. `activate` is false when localChrome itself was started without taking the focus.
 fn open_intro(activate: bool) {
     close_intro();
     let Some(main) = app(|a| a.main) else { return };
     unsafe {
         let ex = WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
-        let Ok(dim) = CreateWindowExW(ex, w!("ExpliteDim"), None, WS_POPUP, 0, 0, 1, 1, Some(main), None, Some(inst()), None)
+        let Ok(dim) = CreateWindowExW(ex, w!("LocalChromeDim"), None, WS_POPUP, 0, 0, 1, 1, Some(main), None, Some(inst()), None)
         else {
             return;
         };
         let _ = SetLayeredWindowAttributes(dim, COLORREF(0), 120, LWA_ALPHA);
         let Ok(hwnd) = CreateWindowExW(
             WS_EX_TOOLWINDOW,
-            w!("ExpliteIntro"),
+            w!("LocalChromeIntro"),
             &HSTRING::from(tr(T::TourTitle)),
             WS_POPUP,
             0,
@@ -6705,6 +6705,7 @@ fn main() -> Result<()> {
             tray::quit_all();
             return Ok(());
         }
+        session::import();
         let background = std::env::args().any(|a| a == tray::ARG);
         if tray::hand_over(background, std::env::args().skip(1).any(|a| a != tray::ARG)) {
             return Ok(());
@@ -6716,22 +6717,22 @@ fn main() -> Result<()> {
         };
         let _ = InitCommonControlsEx(&icc);
 
-        register(w!("ExpliteMain"), Some(main_proc), CS_DBLCLKS);
-        register(w!("ExplitePane"), Some(pane_proc), CS_DBLCLKS);
-        register(w!("ExpliteView"), Some(view_proc), WNDCLASS_STYLES(0));
-        register(w!("ExpliteSearch"), Some(search_proc), WNDCLASS_STYLES(0));
-        register(w!("ExpliteSettings"), Some(settings_proc), WNDCLASS_STYLES(0));
-        register(w!("ExpliteIntro"), Some(intro_proc), WNDCLASS_STYLES(0));
-        register(w!("ExpliteDim"), Some(dim_proc), WNDCLASS_STYLES(0));
-        register(w!("ExpliteFilterPop"), Some(pop_proc), WNDCLASS_STYLES(0));
-        register(w!("ExpliteGroupCard"), Some(card_proc), CS_DROPSHADOW);
-        register(w!("ExpliteFx"), Some(fx_proc), WNDCLASS_STYLES(0));
-        register(w!("ExpliteSpot"), Some(spot::spot_proc), WNDCLASS_STYLES(0));
-        register(w!("ExpliteSticky"), Some(sticky::sticky_proc), WNDCLASS_STYLES(0));
+        register(w!("LocalChromeMain"), Some(main_proc), CS_DBLCLKS);
+        register(w!("LocalChromePane"), Some(pane_proc), CS_DBLCLKS);
+        register(w!("LocalChromeView"), Some(view_proc), WNDCLASS_STYLES(0));
+        register(w!("LocalChromeSearch"), Some(search_proc), WNDCLASS_STYLES(0));
+        register(w!("LocalChromeSettings"), Some(settings_proc), WNDCLASS_STYLES(0));
+        register(w!("LocalChromeIntro"), Some(intro_proc), WNDCLASS_STYLES(0));
+        register(w!("LocalChromeDim"), Some(dim_proc), WNDCLASS_STYLES(0));
+        register(w!("LocalChromeFilterPop"), Some(pop_proc), WNDCLASS_STYLES(0));
+        register(w!("LocalChromeGroupCard"), Some(card_proc), CS_DROPSHADOW);
+        register(w!("LocalChromeFx"), Some(fx_proc), WNDCLASS_STYLES(0));
+        register(w!("LocalChromeSpot"), Some(spot::spot_proc), WNDCLASS_STYLES(0));
+        register(w!("LocalChromeSticky"), Some(sticky::sticky_proc), WNDCLASS_STYLES(0));
 
         presets::load();
         let mut ses = start_session();
-        // a preset marked for it opens at sign-in, where explite otherwise waits in the tray
+        // a preset marked for it opens at sign-in, where localChrome otherwise waits in the tray
         let background = match presets::at_boot().filter(|_| background) {
             Some(p) => {
                 ses = Session { panes: fill_panes(p.panes.clone()), ..ses.placed(p) };
@@ -6759,8 +6760,8 @@ fn main() -> Result<()> {
         set_app_dark(theme().dark);
         let main = CreateWindowExW(
             WINDOW_EX_STYLE::default(),
-            w!("ExpliteMain"),
-            w!("explite"),
+            w!("LocalChromeMain"),
+            w!("localChrome"),
             WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
             CW_USEDEFAULT,
             CW_USEDEFAULT,

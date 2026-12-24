@@ -2,26 +2,26 @@
 
 <img src=".github/readme/logo.svg" width="88" alt="">
 
-# explite
+# localChrome
 
 [English](README.md) · **한국어**
 
 **폴더 네 개를 한 화면에 펼쳐 놓는 가벼운 Windows 파일 탐색기**
 
-설치 없이 `explite.exe` 하나로 실행합니다. 무료이고 광고가 없습니다.
+설치 없이 `localChrome.exe` 하나로 실행합니다. 무료이고 광고가 없습니다.
 
 [빠른 시작](#-빠른-시작) · [기능](#-기능) · [검색어](#-검색어-쓰는-법) · [단축키](#-단축키) · [라이선스](#-라이선스)
 
-<picture><source media="(prefers-reduced-motion: reduce)" srcset=".github/readme/tour-ko-still.svg"><img src=".github/readme/tour-ko.svg" width="900" alt="explite 둘러보기. 화면 나누기, 칸마다 탭, 폴더 트리, 파일 검색, Spotlight 검색을 차례로 비춘다"></picture>
+<picture><source media="(prefers-reduced-motion: reduce)" srcset=".github/readme/tour-ko-still.svg"><img src=".github/readme/tour-ko.svg" width="900" alt="localChrome 둘러보기. 화면 나누기, 칸마다 탭, 폴더 트리, 파일 검색, Spotlight 검색을 차례로 비춘다"></picture>
 
 </div>
 
 ## 🚀 빠른 시작
 
-1. [Releases](https://github.com/Logoib/explite/releases/latest)에서 `.zip` 파일을 내려받습니다.
-2. 원하는 곳에 압축을 풀고 `explite.exe`를 실행합니다.
+1. [Releases](https://github.com/dumbbellcollector/localChrome/releases/latest)에서 `.zip` 파일을 내려받습니다.
+2. 원하는 곳에 압축을 풀고 `localChrome.exe`를 실행합니다.
 
-시작 메뉴와 작업 표시줄에 두고 쓰려면 대신 `explite-setup.exe`로 설치하세요. 관리자 권한이 필요 없습니다. 설치한 뒤 작업 표시줄의 explite 아이콘을 오른쪽 클릭해 고정합니다.
+시작 메뉴와 작업 표시줄에 두고 쓰려면 대신 `localChrome-setup.exe`로 설치하세요. 관리자 권한이 필요 없습니다. 설치한 뒤 작업 표시줄의 localChrome 아이콘을 오른쪽 클릭해 고정합니다.
 
 코드 서명이 없는 파일이라 처음 실행할 때 "Windows의 PC 보호" 창이 뜰 수 있습니다. **추가 정보 → 실행**을 누르세요.
 
@@ -78,7 +78,7 @@ Mac의 Spotlight처럼, 다른 프로그램을 쓰다가도 <kbd>Ctrl</kbd>+<kbd
 
 위의 움직이는 그림은 설명하려고 새로 그린 것입니다. 실제 화면은 이렇습니다.
 
-![네 칸으로 나눈 explite 창과 오른쪽 파일 검색](.github/readme/screenshot.png)
+![네 칸으로 나눈 localChrome 창과 오른쪽 파일 검색](.github/readme/screenshot.png)
 
 </details>
 
@@ -114,10 +114,10 @@ Mac의 Spotlight처럼, 다른 프로그램을 쓰다가도 <kbd>Ctrl</kbd>+<kbd
 <summary><b>설정 파일 위치와 지우는 방법</b></summary>
 <br>
 
-- 설정: `%APPDATA%\explite`
-- 검색 색인과 Everything: `%LOCALAPPDATA%\explite`
+- 설정: `%APPDATA%\localChrome`
+- 검색 색인과 Everything: `%LOCALAPPDATA%\localChrome`
 
-"Windows 시작 시 실행"을 켰다면 먼저 설정에서 끄세요. 그다음 트레이에서 explite를 종료하고 `explite.exe`와 위 두 폴더를 지우면 됩니다.
+"Windows 시작 시 실행"을 켰다면 먼저 설정에서 끄세요. 그다음 트레이에서 localChrome을 종료하고 `localChrome.exe`와 위 두 폴더를 지우면 됩니다.
 
 </details>
 
@@ -129,10 +129,10 @@ Windows에 [Rust](https://rustup.rs)(MSVC)를 설치하고 저장소 폴더에�
 cargo build --release
 ```
 
-`target\release\explite.exe`가 생깁니다.
+`target\release\localChrome.exe`가 생깁니다.
 
 ## 📄 라이선스
 
-explite는 [MIT 라이선스](LICENSE)로 공개합니다. 실행 파일에 든 Everything과 라이브러리의 라이선스는 [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt)에 모았습니다. 실행 파일을 나눠 줄 때는 이 두 파일도 함께 넣어 주세요.
+localChrome은 [MIT 라이선스](LICENSE)로 공개합니다. 실행 파일에 든 Everything과 라이브러리의 라이선스는 [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt)에 모았습니다. 실행 파일을 나눠 줄 때는 이 두 파일도 함께 넣어 주세요.
 
-voidtools와는 관계없는 개인 프로젝트입니다.
+localChrome은 Logoib의 [explite](https://github.com/Logoib/explite)를 바탕으로 만든 개인 프로젝트이며 voidtools, Google, Google Chrome과는 관계가 없습니다.

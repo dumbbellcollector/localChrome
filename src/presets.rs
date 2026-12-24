@@ -1,5 +1,5 @@
 //! Presets: named arrangements of tabs, groups, splits and window place, as buttons in the title bar.
-//! They live in %APPDATA%\explite\presets.txt, apart from the session, so another explite window
+//! They live in %APPDATA%\localChrome\presets.txt, apart from the session, so another localChrome window
 //! that saves its session cannot lose them.
 
 use crate::*;
@@ -7,7 +7,7 @@ use crate::*;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Preset {
     pub name: String,
-    /// opens when explite starts with Windows; at most one has it
+    /// opens when localChrome starts with Windows; at most one has it
     pub boot: bool,
     /// only its window, layout, panels and panes count, see Session::placed
     pub state: Session,
@@ -122,7 +122,7 @@ pub fn by_name(name: &str) -> Option<Session> {
     LIST.with_borrow(|l| l.iter().find(|p| p.name == name).map(|p| p.state.clone()))
 }
 
-/// The preset to open when explite starts with Windows.
+/// The preset to open when localChrome starts with Windows.
 pub fn at_boot() -> Option<Session> {
     LIST.with_borrow(|l| l.iter().find(|p| p.boot).map(|p| p.state.clone()))
 }
@@ -395,7 +395,7 @@ pub fn menu(i: usize, pt: POINT) {
         7 => {
             let ask = tr(T::PresetAsk).replace("{name}", &p.name);
             let Some(main) = app(|a| a.main) else { return };
-            let yes = unsafe { MessageBoxW(Some(main), &HSTRING::from(ask), w!("explite"), MB_YESNO | MB_ICONQUESTION) };
+            let yes = unsafe { MessageBoxW(Some(main), &HSTRING::from(ask), w!("localChrome"), MB_YESNO | MB_ICONQUESTION) };
             if yes == IDYES {
                 LIST.with_borrow_mut(|l| drop(l.remove(i)));
                 save();
@@ -427,7 +427,7 @@ fn change(i: usize, f: impl FnOnce(&mut Preset)) {
     save();
 }
 
-/// A window of its own for the preset, in a second explite, like folders given on the command line.
+/// A window of its own for the preset, in a second localChrome, like folders given on the command line.
 fn new_window(name: &str) {
     let started = std::env::current_exe().and_then(|exe| std::process::Command::new(exe).args([ARG, name]).spawn());
     if started.is_err() {

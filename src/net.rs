@@ -275,7 +275,7 @@ mod tests {
 
     #[test]
     fn walk_finds_stops_and_reports() {
-        let root = std::env::temp_dir().join(format!("explite-walk-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("localChrome-walk-{}", std::process::id()));
         std::fs::create_dir_all(root.join("a\\b")).unwrap();
         for f in ["hit1.txt", "a\\hit2.txt", "a\\b\\hit3.txt", "a\\b\\no.txt"] {
             std::fs::write(root.join(f), "").unwrap();

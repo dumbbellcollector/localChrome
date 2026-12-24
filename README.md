@@ -2,26 +2,26 @@
 
 <img src=".github/readme/logo.svg" width="88" alt="">
 
-# explite
+# localChrome
 
 **English** · [한국어](README-ko.md)
 
 **A light file explorer for Windows that shows four folders on one screen**
 
-One `explite.exe`, nothing to install. Free, with no ads.
+One `localChrome.exe`, nothing to install. Free, with no ads.
 
 [Quick start](#-quick-start) · [Features](#-features) · [Search words](#-search-words) · [Shortcuts](#-shortcuts) · [License](#-license)
 
-<picture><source media="(prefers-reduced-motion: reduce)" srcset=".github/readme/tour-still.svg"><img src=".github/readme/tour.svg" width="900" alt="A tour of explite that lights up split view, tabs in every pane, the folder tree, file search and Spotlight search in turn"></picture>
+<picture><source media="(prefers-reduced-motion: reduce)" srcset=".github/readme/tour-still.svg"><img src=".github/readme/tour.svg" width="900" alt="A tour of localChrome that lights up split view, tabs in every pane, the folder tree, file search and Spotlight search in turn"></picture>
 
 </div>
 
 ## 🚀 Quick start
 
-1. Download the `.zip` from [Releases](https://github.com/Logoib/explite/releases/latest).
-2. Unzip it wherever you like and run `explite.exe`.
+1. Download the `.zip` from [Releases](https://github.com/dumbbellcollector/localChrome/releases/latest).
+2. Unzip it wherever you like and run `localChrome.exe`.
 
-To have it in the Start menu and on the taskbar, install it with `explite-setup.exe` instead. It needs no administrator rights. Then right-click the explite icon on the taskbar to pin it.
+To have it in the Start menu and on the taskbar, install it with `localChrome-setup.exe` instead. It needs no administrator rights. Then right-click the localChrome icon on the taskbar to pin it.
 
 The exe is not code-signed, so Windows may show "Windows protected your PC" the first time. Choose **More info → Run anyway**.
 
@@ -78,7 +78,7 @@ Pick from light and dark themes in Settings. Tab corners can be round or square 
 
 The moving pictures above are drawings made for this page. This is the program itself, in Korean:
 
-![The explite window split into four panes, with file search on the right](.github/readme/screenshot.png)
+![The localChrome window split into four panes, with file search on the right](.github/readme/screenshot.png)
 
 </details>
 
@@ -111,13 +111,13 @@ The moving pictures above are drawings made for this page. This is the program i
 You can change all of them in Settings.
 
 <details>
-<summary><b>Where settings live, and how to remove explite</b></summary>
+<summary><b>Where settings live, and how to remove localChrome</b></summary>
 <br>
 
-- Settings: `%APPDATA%\explite`
-- Search index and Everything: `%LOCALAPPDATA%\explite`
+- Settings: `%APPDATA%\localChrome`
+- Search index and Everything: `%LOCALAPPDATA%\localChrome`
 
-If you turned on "Start with Windows", turn it off in Settings first. Then exit explite from the tray and delete `explite.exe` and the two folders above.
+If you turned on "Start with Windows", turn it off in Settings first. Then exit localChrome from the tray and delete `localChrome.exe` and the two folders above.
 
 </details>
 
@@ -129,10 +129,10 @@ On Windows, install [Rust](https://rustup.rs) (MSVC) and run this in the reposit
 cargo build --release
 ```
 
-You get `target\release\explite.exe`.
+You get `target\release\localChrome.exe`.
 
 ## 📄 License
 
-explite is released under the [MIT License](LICENSE). The licenses of Everything and the libraries inside the exe are in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt). Please include both files when you pass the exe on.
+localChrome is released under the [MIT License](LICENSE). The licenses of Everything and the libraries inside the exe are in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt). Please include both files when you pass the exe on.
 
-explite is a personal project and is not affiliated with voidtools.
+localChrome is based on [explite](https://github.com/Logoib/explite) by Logoib. It is a personal project and is not affiliated with voidtools, Google or Google Chrome.

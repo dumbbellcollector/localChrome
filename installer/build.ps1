@@ -1,4 +1,4 @@
-# Makes installer\Output\explite-setup.exe from target\release\explite.exe.
+# Makes installer\Output\localChrome-setup.exe from target\release\localChrome.exe.
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot
 $version = (cargo metadata --no-deps --format-version 1 --manifest-path "$root\Cargo.toml" | ConvertFrom-Json).packages[0].version
@@ -12,5 +12,5 @@ if (-not $iscc) {
     $iscc = Find-Iscc
 }
 if (-not $iscc) { throw "Inno Setup is not installed" }
-& $iscc "/DVersion=$version" "$PSScriptRoot\explite.iss"
+& $iscc "/DVersion=$version" "$PSScriptRoot\localChrome.iss"
 if ($LASTEXITCODE) { throw "iscc failed" }

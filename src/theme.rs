@@ -122,40 +122,26 @@ impl Theme {
         out
     }
 
-    /// App logo, n×n ARGB rows top-down on a clear background: a folder in the accent
-    /// colour with a sheet peeking out, and a magnifier whose lens shows two lines.
+    /// App logo, n×n ARGB rows top-down on a clear background: on a tile in the accent colour,
+    /// a folder with two browser tabs whose front is split into three panes.
     pub fn logo(&self, n: usize) -> Vec<u32> {
-        let (back, ring) = (mix(self.accent, 0x000000, 0.25), mix(self.accent, 0xFFFFFF, 0.45));
-        let (paper, line) = (mix(0xFFFFFF, self.accent, 0.08), mix(0xFFFFFF, 0x202020, 0.55));
-        // (kind, params, colour) on a 32 grid, painted in order; kind 0 = rounded rect
-        // (x0, y0, x1, y1, r), 1 = disc (cx, cy, r), 2 = capsule (ax, ay, bx, by, r).
-        let shapes: [(u8, [f32; 5], u32); 9] = [
-            (0, [2.0, 4.0, 12.0, 8.5, 1.5], back),
-            (0, [2.0, 6.5, 30.0, 27.0, 2.5], back),
-            (0, [5.5, 8.0, 26.5, 16.0, 1.0], paper),
-            (0, [2.0, 11.5, 30.0, 27.0, 2.5], self.accent),
-            (2, [25.5, 25.5, 29.8, 29.8, 2.0], ring),
-            (1, [20.5, 20.5, 7.2, 0.0, 0.0], ring),
-            (1, [20.5, 20.5, 5.3, 0.0, 0.0], paper),
-            (0, [17.0, 18.3, 24.0, 19.6, 0.6], line),
-            (0, [17.0, 21.4, 22.0, 22.7, 0.6], line),
+        let front = self.on_accent();
+        let behind = mix(self.accent, front, 0.55);
+        // rounded rects (x0, y0, x1, y1, r) and colour on a 32 grid, painted in order.
+        // The splits are 2 wide, one whole pixel at 16.
+        let shapes: [([f32; 5], u32); 6] = [
+            ([1.0, 1.0, 31.0, 31.0, 7.0], self.accent),
+            ([14.0, 8.0, 23.0, 14.0, 2.0], behind),
+            ([6.0, 6.0, 16.0, 14.0, 2.0], front),
+            ([6.0, 10.0, 26.0, 26.0, 2.0], front),
+            ([14.0, 14.0, 16.0, 26.0, 0.0], self.accent),
+            ([16.0, 18.0, 26.0, 20.0, 0.0], self.accent),
         ];
-        // at title-bar size the sheet and lens lines only add noise
-        let shapes: Vec<_> = shapes.iter().enumerate().filter(|(i, _)| n > 20 || !matches!(i, 2 | 7 | 8)).map(|(_, s)| *s).collect();
-        let inside = |x: f32, y: f32, kind: u8, p: &[f32; 5]| match kind {
-            0 => {
-                let [x0, y0, x1, y1, r] = *p;
-                let dx = (x0 + r - x).max(x - (x1 - r)).max(0.0);
-                let dy = (y0 + r - y).max(y - (y1 - r)).max(0.0);
-                x >= x0 && x < x1 && y >= y0 && y < y1 && dx * dx + dy * dy <= r * r
-            }
-            1 => (x - p[0]).powi(2) + (y - p[1]).powi(2) <= p[2] * p[2],
-            _ => {
-                let [ax, ay, bx, by, r] = *p;
-                let (vx, vy) = (bx - ax, by - ay);
-                let t = (((x - ax) * vx + (y - ay) * vy) / (vx * vx + vy * vy)).clamp(0.0, 1.0);
-                (x - ax - t * vx).powi(2) + (y - ay - t * vy).powi(2) <= r * r
-            }
+        let inside = |x: f32, y: f32, p: &[f32; 5]| {
+            let [x0, y0, x1, y1, r] = *p;
+            let dx = (x0 + r - x).max(x - (x1 - r)).max(0.0);
+            let dy = (y0 + r - y).max(y - (y1 - r)).max(0.0);
+            x >= x0 && x < x1 && y >= y0 && y < y1 && dx * dx + dy * dy <= r * r
         };
         let (k, u) = (4, 32.0 / n as f32); // 4×4 samples per pixel
         let mut out = vec![0; n * n];
@@ -165,7 +151,7 @@ impl Theme {
                 for sx in 0..k {
                     let x = ((i % n) as f32 + (sx as f32 + 0.5) / k as f32) * u;
                     let y = ((i / n) as f32 + (sy as f32 + 0.5) / k as f32) * u;
-                    if let Some(&(.., c)) = shapes.iter().rev().find(|(k, p, _)| inside(x, y, *k, p)) {
+                    if let Some(&(_, c)) = shapes.iter().rev().find(|(p, _)| inside(x, y, p)) {
                         hits += 1;
                         for (j, v) in rgb.iter_mut().enumerate() {
                             *v += ((c >> (16 - 8 * j)) & 0xff) as f32;
@@ -204,14 +190,18 @@ mod tests {
     }
 
     #[test]
-    fn logo_has_folder_lens_and_clear_background() {
-        let t = &THEMES[1];
-        let px = t.logo(32);
-        assert_eq!(px[0], 0); // transparent corner
-        assert_eq!(px[2 * 32 + 16], 0); // nothing above the folder
-        assert_eq!(px[22 * 32 + 4], 0xFF00_0000 | t.accent); // folder front
-        assert_eq!(px[22 * 32 + 23], 0xFF00_0000 | mix(0xFFFFFF, t.accent, 0.08)); // lens
-        assert_eq!(t.logo(16).len(), 256);
+    fn logo_is_a_split_folder_on_a_tile() {
+        for t in THEMES {
+            let px = t.logo(32);
+            let at = |x: usize, y: usize| px[y * 32 + x];
+            assert_eq!(at(0, 0), 0); // transparent corner
+            assert_eq!(at(4, 16), 0xFF00_0000 | t.accent); // tile
+            for (x, y) in [(10, 8), (10, 20), (20, 16), (20, 23)] {
+                assert_eq!(at(x, y), 0xFF00_0000 | t.on_accent(), "{} {x},{y}", t.name); // tab and panes
+            }
+            assert_eq!([at(15, 20), at(20, 19)], [0xFF00_0000 | t.accent; 2]); // the splits
+        }
+        assert_eq!(THEMES[0].logo(16).len(), 256);
     }
 
     #[test]

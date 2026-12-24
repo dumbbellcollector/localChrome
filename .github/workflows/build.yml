@@ -16,10 +16,15 @@ jobs:
       - uses: actions/checkout@v4
       - run: cargo test --release --locked
       - run: cargo build --release --locked
+      - name: The exe carries its name and version
+        run: |
+          $v = (Get-Item target/release/localChrome.exe).VersionInfo
+          $v | Format-List ProductName, ProductVersion, FileVersion, FileDescription, LegalCopyright
+          if ($v.ProductName -ne "localChrome" -or -not $v.ProductVersion) { throw "no version details" }
       - run: ./installer/build.ps1
       - uses: actions/upload-artifact@v4
         with:
-          name: explite
+          name: localChrome
           path: |
-            target/release/explite.exe
-            installer/Output/explite-setup.exe
+            target/release/localChrome.exe
+            installer/Output/localChrome-setup.exe

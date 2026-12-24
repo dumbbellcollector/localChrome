@@ -1,9 +1,9 @@
-explite is MIT-licensed (see LICENSE). explite.exe also contains the software
-below. Pass this file on together with explite.exe.
+localChrome is MIT-licensed (see LICENSE). localChrome.exe also contains the software
+below. Pass this file on together with localChrome.exe.
 
 ==============================================================================
 1. Everything 1.4 by voidtools - https://www.voidtools.com
-   Carried unchanged inside explite.exe (vendor/everything/everything.exe).
+   Carried unchanged inside localChrome.exe (vendor/everything/everything.exe).
 ==============================================================================
 
 Everything

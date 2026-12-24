@@ -32,7 +32,7 @@ ENGLISH = {
     "고정된 줄도 바뀝니다": "folder and they follow", "고정된 줄을 누르면": "Click a pinned row", "그 폴더로 이동합니다": "to go to that folder",
     "띄어쓰기  =  둘 다 들어간 이름": "space  =  both words", "|  =  하나라도 들어간 이름": "|  =  either word", "!  =  뒤에 쓴 말은 제외": "!  =  without the next word", '" "  =  붙은 문구 그대로': '" "  =  the exact phrase',
     "다른 프로그램": "Another program",
-    "explite 둘러보기: 화면 나누기, 칸마다 탭, 폴더 트리, 파일 검색, Spotlight 검색": "explite tour: split view, tabs in every pane, folder tree, file search, Spotlight search",
+    "localChrome 둘러보기: 화면 나누기, 칸마다 탭, 폴더 트리, 파일 검색, Spotlight 검색": "localChrome tour: split view, tabs in every pane, folder tree, file search, Spotlight search",
     "폴더 트리를 스크롤하면 가려진 상위 폴더가 맨 위에 쌓여 고정됩니다": "The folder tree keeps hidden parent folders pinned at the top while it scrolls",
     "검색어 조합: 띄어쓰기는 모두 포함, |는 또는, !는 제외, 따옴표는 붙은 문구": "Search words: a space means both, | either, ! without, quotes an exact phrase",
     "다른 프로그램을 쓰다가 Ctrl+Alt+Space를 누르면 검색창이 뜹니다": "Ctrl+Alt+Space opens the search box over any program",
@@ -208,7 +208,7 @@ def tree(p, x, y, w, rows, h, stops, size=15, pinned_bg="#FFFFFF", every=0.2):
 
 
 def window(w, h, lit=None):
-    """Frame and title bar of the explite window."""
+    """Frame and title bar of the localChrome window."""
     o = [rect(0, 0, w, h, TITLE)]
     o.append(f'<path transform="translate(22 19)" d="M2 0V14M2 3H7M2 9H7M9 1H16V5H9zM9 7H16V11H9z" fill="none" stroke="{ACCENT}" stroke-width="1.500"/>')
     o += [layout_icon(66 + 36 * i, 19, i + 1, FG) for i in range(4)]
@@ -262,7 +262,7 @@ def typed(p, x, y, s, t0, t1, size, every=0.11):
 def tour(still=None):
     W, H, STEP = 1200, 700, 2.0  # every step the same length, its motion right after the light moves
     n = 5
-    p = Pic(W, H, STEP * n, "explite 둘러보기: 화면 나누기, 칸마다 탭, 폴더 트리, 파일 검색, Spotlight 검색", still)
+    p = Pic(W, H, STEP * n, "localChrome 둘러보기: 화면 나누기, 칸마다 탭, 폴더 트리, 파일 검색, Spotlight 검색", still)
     at = lambda i, d=0.0: STEP * i + d
     frame = [window(W, H), rect(0, 52, 262, H, SIDE)]
     # the lit layout button follows the panes
@@ -508,12 +508,10 @@ def groups_card(still=None):
 
 def logo():
     """The app icon, the shapes of Theme::logo in src/theme.rs."""
-    mix = lambda a, b, t: "#" + "".join(f"{round(int(a[i:i+2], 16) * (1 - t) + int(b[i:i+2], 16) * t):02X}" for i in (1, 3, 5))
-    back, ring, paper, line = mix(ACCENT, "#000000", .25), mix(ACCENT, "#FFFFFF", .45), mix("#FFFFFF", ACCENT, .08), mix("#FFFFFF", "#202020", .55)
+    behind = "#" + "".join(f"{round(int(ACCENT[i:i+2], 16) * .45 + 255 * .55):02X}" for i in (1, 3, 5))
     r = lambda x0, y0, x1, y1, rad, c: rect(x0, y0, x1 - x0, y1 - y0, c, rad)
-    return ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="128" height="128" role="img"><title>explite</title>' + r(2, 4, 12, 8.5, 1.5, back) + r(2, 6.5, 30, 27, 2.5, back) + r(5.5, 8, 26.5, 16, 1, paper) + r(2, 11.5, 30, 27, 2.5, ACCENT)
-            + f'<path d="M25.500 25.500L29.800 29.800" stroke="{ring}" stroke-width="4" stroke-linecap="round"/><circle cx="20.500" cy="20.500" r="7.200" fill="{ring}"/><circle cx="20.500" cy="20.500" r="5.300" fill="{paper}"/>'
-            + r(17, 18.3, 24, 19.6, .6, line) + r(17, 21.4, 22, 22.7, .6, line) + "</svg>\n")
+    return ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="128" height="128" role="img"><title>localChrome</title>' + r(1, 1, 31, 31, 7, ACCENT)
+            + r(14, 8, 23, 14, 2, behind) + r(6, 6, 16, 14, 2, "#FFFFFF") + r(6, 10, 26, 26, 2, "#FFFFFF") + r(14, 14, 16, 26, 0, ACCENT) + r(16, 18, 26, 20, 0, ACCENT) + "</svg>\n")
 
 
 if __name__ == "__main__":

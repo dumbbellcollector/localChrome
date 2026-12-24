@@ -79,8 +79,8 @@ mod tests {
 
     #[test]
     fn a_cascade_ends_at_the_folder() {
-        let p = "D:\\00 work\\explite\\explite-main";
-        assert_eq!(cascade(p, 3), ["D:\\00 work", "D:\\00 work\\explite", p]);
+        let p = "D:\\00 work\\localChrome\\localChrome-main";
+        assert_eq!(cascade(p, 3), ["D:\\00 work", "D:\\00 work\\localChrome", p]);
         assert_eq!(cascade(p, 1), [p]);
         assert_eq!(cascade("D:\\a", 4), ["D:\\", "D:\\a"], "only as many as there are");
         assert_eq!(cascade("::{x}", 3), ["::{x}"]);

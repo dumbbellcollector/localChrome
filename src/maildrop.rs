@@ -1,6 +1,6 @@
 //! Mail and attachments dragged from Outlook onto a pane's tab strip are saved in that tab's
 //! folder. Outlook hands them over as virtual files (FileGroupDescriptorW + FileContents),
-//! which the shell view cannot write to \\wsl.localhost, so explite writes the files itself.
+//! which the shell view cannot write to \\wsl.localhost, so localChrome writes the files itself.
 
 use crate::*;
 use std::fs::File;
@@ -180,7 +180,7 @@ fn write_global(g: HGLOBAL, dst: &Path) -> Result<()> {
 /// A .msg comes as a compound file. It is built in %TEMP% and then copied, as
 /// StgCreateDocfile fails on a \\wsl.localhost share.
 fn write_storage(s: &IStorage, dst: &Path) -> Result<()> {
-    let tmp = std::env::temp_dir().join(format!("explite-{}-{}.msg", std::process::id(), NEXT_TMP.fetch_add(1, Ordering::Relaxed)));
+    let tmp = std::env::temp_dir().join(format!("localChrome-{}-{}.msg", std::process::id(), NEXT_TMP.fetch_add(1, Ordering::Relaxed)));
     let r = (|| unsafe {
         let out = StgCreateDocfile(&HSTRING::from(tmp.as_os_str()), STGM_CREATE | STGM_READWRITE | STGM_SHARE_EXCLUSIVE, None)?;
         s.CopyTo(None, None, &out)?;
@@ -210,7 +210,7 @@ mod tests {
 
     #[test]
     fn taken_names_get_a_number() {
-        let dir = std::env::temp_dir().join(format!("explite-free-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("localChrome-free-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("a.msg"), b"").unwrap();
         std::fs::write(dir.join("a (2).msg"), b"").unwrap();

@@ -64,7 +64,7 @@ pub fn create() -> Result<()> {
         // no owner: it must show while the main window is hidden and not pull it to the front
         let hwnd = CreateWindowExW(
             WS_EX_TOPMOST | WS_EX_TOOLWINDOW,
-            w!("ExpliteSpot"),
+            w!("LocalChromeSpot"),
             None,
             WS_POPUP | WS_CLIPCHILDREN,
             0,
@@ -234,7 +234,7 @@ fn query() {
             }
         }
         Err(T::EngineStarting) if get(|s| s.waited) >= 100 => {
-            // it may have been ended while explite sat in the tray; the next text starts it again
+            // it may have been ended while localChrome sat in the tray; the next text starts it again
             app(|a| a.ev_started = false);
             set_status(tr(T::EngineNotStarted));
         }
@@ -410,7 +410,7 @@ fn parent(it: &Item) -> String {
     }
 }
 
-/// Opens the selected result: a folder in a new explite tab, a file in its program.
+/// Opens the selected result: a folder in a new localChrome tab, a file in its program.
 /// With `locate`, its folder opens in a new tab with the result selected.
 fn run(locate: bool) {
     let at = selected() as usize;

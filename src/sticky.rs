@@ -235,7 +235,7 @@ pub extern "system" fn sticky_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
 /// Lays the pinned rows over the tree `tv`, which sits in `ctl` in `host`.
 pub fn attach(host: HWND, ctl: HWND, tv: HWND) -> Result<()> {
     unsafe {
-        let win = host_window(w!("ExpliteSticky"), host)?;
+        let win = host_window(w!("LocalChromeSticky"), host)?;
         SetWindowLongPtrW(win, GWLP_USERDATA, tv.0 as isize);
         WIN.set(win);
         // the tree must not paint or scroll its pixels through the rows above it

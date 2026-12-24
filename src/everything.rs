@@ -1,20 +1,20 @@
 //! Everything (voidtools) IPC: the WM_COPYDATA query protocol from everything_ipc.h.
 //! Works with a running Everything 1.4/1.5 without bundling the SDK DLL.
 
-/// Instance name for the Everything copy explite starts itself (everything\everything.exe).
-pub const INSTANCE: &str = "explite";
+/// Instance name for the Everything copy localChrome starts itself (everything\everything.exe).
+pub const INSTANCE: &str = "localChrome";
 /// An installed Everything first, then the bundled instance.
 pub const WINDOW_CLASSES: [&str; 3] = [
     "EVERYTHING_TASKBAR_NOTIFICATION",
     "EVERYTHING_TASKBAR_NOTIFICATION_(1.5a)",
-    "EVERYTHING_TASKBAR_NOTIFICATION_(explite)",
+    "EVERYTHING_TASKBAR_NOTIFICATION_(localChrome)",
 ];
 /// IPC window of the bundled instance.
-pub const BUNDLED_CLASS: &str = "EVERYTHING_TASKBAR_NOTIFICATION_(explite)";
+pub const BUNDLED_CLASS: &str = "EVERYTHING_TASKBAR_NOTIFICATION_(localChrome)";
 /// A second bundled instance that indexes only network and cloud drives, so their slow
 /// scan never holds up the search of this PC's own drives.
-pub const NET_INSTANCE: &str = "explite-net";
-pub const NET_CLASS: &str = "EVERYTHING_TASKBAR_NOTIFICATION_(explite-net)";
+pub const NET_INSTANCE: &str = "localChrome-net";
+pub const NET_CLASS: &str = "EVERYTHING_TASKBAR_NOTIFICATION_(localChrome-net)";
 pub const COPYDATA_QUERY2W: usize = 18;
 const REQUEST_NAME: u32 = 0x1;
 const REQUEST_PATH: u32 = 0x2;
