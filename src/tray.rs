@@ -97,6 +97,10 @@ fn notify(main: HWND, kind: NOTIFY_ICON_INFOTIP_FLAGS, text: &str) {
     }
 }
 
+pub fn is_resident() -> bool {
+    RESIDENT.get()
+}
+
 pub fn end(main: HWND) {
     if RESIDENT.get() {
         icon(main, NIM_DELETE);

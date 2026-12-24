@@ -64,14 +64,6 @@ pub fn clean_name(s: &str) -> String {
 impl Session {
     pub fn to_text(&self) -> String {
         let mut out = String::from("explite\t1\n");
-        if let Some((x, y, w, h, max)) = self.window {
-            out += &format!("window\t{x}\t{y}\t{w}\t{h}\t{}\n", max as u8);
-        }
-        let cols: Vec<String> = self.cols.iter().map(|c| format!("{c:.4}")).collect();
-        out += &format!("layout\t{}\t{:.4}\t{}\t{}\n", self.n, self.row, cols.join(","), self.rows);
-        out += &format!("tree\t{}\t{}\n", self.tree.0 as u8, self.tree.1);
-        out += &format!("search\t{}\t{}\n", self.search.0 as u8, self.search.1);
-        out += &format!("active\t{}\n", self.active);
         out += &format!("theme\t{}\n", clean_name(&self.theme));
         out += &format!("lang\t{}\n", clean_name(&self.lang));
         out += &format!("net\t{}\n", self.net as u8);
@@ -90,6 +82,20 @@ impl Session {
         for (code, a, b) in &self.keys {
             out += &format!("key\t{}\t{a}\t{b}\n", clean_name(code));
         }
+        out + &self.place_text()
+    }
+
+    /// The lines for what is open and where: window, splits, panels and tabs, without the settings.
+    pub fn place_text(&self) -> String {
+        let mut out = String::new();
+        if let Some((x, y, w, h, max)) = self.window {
+            out += &format!("window\t{x}\t{y}\t{w}\t{h}\t{}\n", max as u8);
+        }
+        let cols: Vec<String> = self.cols.iter().map(|c| format!("{c:.4}")).collect();
+        out += &format!("layout\t{}\t{:.4}\t{}\t{}\n", self.n, self.row, cols.join(","), self.rows);
+        out += &format!("tree\t{}\t{}\n", self.tree.0 as u8, self.tree.1);
+        out += &format!("search\t{}\t{}\n", self.search.0 as u8, self.search.1);
+        out += &format!("active\t{}\n", self.active);
         for p in &self.panes {
             out += &format!("pane\t{}\n", p.cur);
             for g in &p.groups {
@@ -102,6 +108,12 @@ impl Session {
             }
         }
         out
+    }
+
+    /// These settings with what `at` has open, where `at` has it.
+    pub fn placed(self, at: Session) -> Session {
+        let Session { window, n, cols, row, rows, tree, search, active, panes, .. } = at;
+        Session { window, n, cols, row, rows, tree, search, active, panes, ..self }
     }
 
     /// Returns None for a missing header; unknown or malformed lines are skipped.

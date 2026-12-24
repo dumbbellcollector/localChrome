@@ -13,6 +13,7 @@ mod keys;
 mod layout;
 mod maildrop;
 mod net;
+mod presets;
 mod session;
 mod spot;
 mod sticky;
@@ -108,6 +109,7 @@ const G_SYNC: char = '\u{E895}';
 const G_STAR: char = '\u{E735}';
 const G_LEFT: char = '\u{E76B}';
 const G_RIGHT: char = '\u{E76C}';
+const G_DOWN: char = '\u{E70D}';
 const G_MINUS: char = '\u{E738}';
 
 // ---------- small Win32 helpers ----------
@@ -1111,10 +1113,16 @@ enum Cmd {
     Close,
     Tree,
     Help,
+    /// a preset's button in the title bar
+    Preset(usize),
+    /// saves the window as a new preset
+    PresetAdd,
+    /// lists the presets that have no room
+    PresetMore,
 }
 
 /// Tooltip ids are indexes into this list.
-const ALL_CMDS: [Cmd; 17] = [
+const ALL_CMDS: [Cmd; 18] = [
     Cmd::Back,
     Cmd::Forward,
     Cmd::Up,
@@ -1132,6 +1140,7 @@ const ALL_CMDS: [Cmd; 17] = [
     Cmd::Close,
     Cmd::Tree,
     Cmd::Help,
+    Cmd::PresetAdd,
 ];
 
 impl Cmd {
@@ -1160,6 +1169,8 @@ impl Cmd {
             Cmd::Close => T::TipClose,
             Cmd::Tree => T::TipTree,
             Cmd::Help => T::TipHelp,
+            Cmd::PresetAdd => T::TipPresetAdd,
+            Cmd::Preset(_) | Cmd::PresetMore => return String::new(),
         };
         let act = match self {
             Cmd::Back => keys::Act::Back,
@@ -1926,6 +1937,8 @@ fn relayout() {
             bar.push((c, RECT { left: rx, top: by, right: rx + bw, bottom: by + bh }));
             rx -= s(2);
         }
+        // presets between them, with room left to drag the window by
+        bar.extend(presets::bar(a.main, x + s(14), rx - s(60)));
         a.bar = bar;
 
         Some(Plan {
@@ -2131,6 +2144,15 @@ fn paint_main(dc: HDC, rc: RECT) {
             Cmd::Close => glyph(dc, r, G_CLOSE, fg, small),
             Cmd::Tree => tree_icon(dc, r, if on { t.accent } else { fg }, on),
             Cmd::Help => glyph(dc, r, G_HELP, fg, icon),
+            Cmd::Preset(i) => {
+                if !hot {
+                    round(dc, r, theme::mix(t.title, t.fg, 0.07));
+                }
+                let inner = RECT { left: r.left + s(8), right: r.right - s(8), ..r };
+                text(dc, inner, &presets::name(i), fg, FONT.get(), DT_CENTER | DT_END_ELLIPSIS);
+            }
+            Cmd::PresetAdd => glyph(dc, r, G_ADD, fg, small),
+            Cmd::PresetMore => glyph(dc, r, G_DOWN, fg, small),
             _ => {}
         }
         if let (Cmd::Search, Some(k)) = (c, spin) {
@@ -3602,6 +3624,9 @@ fn run_cmd(c: Cmd, below: POINT) {
             }
             Cmd::Tree => toggle_tree(),
             Cmd::Help => open_intro(true),
+            Cmd::Preset(i) => presets::open(i),
+            Cmd::PresetAdd => presets::add(),
+            Cmd::PresetMore => presets::more(false, below),
         }
     }
 }
@@ -5941,6 +5966,14 @@ fn handle_key(msg: &MSG) -> bool {
     if msg.hwnd != main && !unsafe { IsChild(main, msg.hwnd) }.as_bool() {
         return false;
     }
+    if presets::naming() == Some(focus) {
+        match vk {
+            VK_RETURN => presets::end_naming(true),
+            VK_ESCAPE => presets::end_naming(false),
+            _ => return false,
+        }
+        return true;
+    }
     if rename == Some(focus) {
         match vk {
             VK_RETURN => commit_rename(true),
@@ -6130,6 +6163,17 @@ extern "system" fn main_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LR
             }
             WM_MOVE => place_intro(),
             WM_ACTIVATEAPP if wp.0 == 0 => close_pop(),
+            // another window may have changed the presets
+            WM_ACTIVATEAPP => {
+                if presets::load() {
+                    relayout();
+                    invalidate(hwnd);
+                }
+            }
+            WM_CTLCOLOREDIT => {
+                let t = theme();
+                return ctl_color(wp, t.fg, t.input, BRUSHES.get().0);
+            }
             WM_ERASEBKGND => return LRESULT(1),
             WM_SETCURSOR if HWND(wp.0 as _) == hwnd => {
                 let mut pt = POINT::default();
@@ -6298,7 +6342,14 @@ extern "system" fn main_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LR
                 if msg == WM_CLOSE {
                     tray::tell_once(hwnd);
                 }
-                if let Some(snap) = snapshot() {
+                presets::end_naming(true);
+                if let Some(mut snap) = snapshot() {
+                    // a preset's extra window keeps the settings changed in it, but the main window's tabs
+                    if presets::EXTRA.get() && !tray::is_resident() {
+                        if let Some(main) = session::load() {
+                            snap = snap.placed(main);
+                        }
+                    }
                     let _ = session::save(&snap);
                 }
                 if msg == WM_CLOSE {
@@ -6316,8 +6367,15 @@ extern "system" fn main_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LR
             }
             WM_RBUTTONUP => {
                 let (x, y) = lparam_xy(lp);
-                if let Some((Cmd::Split(n), _)) = bar_at(x, y) {
-                    cascade(n);
+                if let Some((c, r)) = bar_at(x, y) {
+                    let below = screen_pt(hwnd, r.left, r.bottom);
+                    match c {
+                        Cmd::Split(n) => cascade(n),
+                        Cmd::Preset(i) => presets::menu(i, below),
+                        Cmd::PresetAdd => presets::add_menu(below),
+                        Cmd::PresetMore => presets::more(true, below),
+                        _ => {}
+                    }
                 }
             }
             WM_HOTKEY => tray::hotkey(lp),
@@ -6590,8 +6648,19 @@ fn default_session() -> Session {
 
 /// Command-line folders win over the saved session; each opens in its own pane.
 fn start_session() -> Session {
-    let args: Vec<String> = std::env::args().skip(1).filter(|a| a != tray::ARG).take(MAX_PANES).collect();
+    let mut args: Vec<String> = std::env::args().skip(1).filter(|a| a != tray::ARG).take(MAX_PANES).collect();
     let mut s = session::load().unwrap_or_else(default_session);
+    if args.first().is_some_and(|a| a == presets::ARG) {
+        presets::EXTRA.set(true);
+        if let Some(p) = args.get(1).and_then(|name| presets::by_name(name)) {
+            s = s.placed(p);
+            // beside the window it was opened from, not right over it
+            if let Some(w) = &mut s.window {
+                (w.0, w.1) = (w.0 + 32, w.1 + 32);
+            }
+        }
+        args.clear();
+    }
     if !args.is_empty() {
         s.n = args.len().max(2);
         s.cols.clear();
@@ -6604,10 +6673,16 @@ fn start_session() -> Session {
             }
         }
     }
-    let defaults = default_session().panes;
-    s.panes.extend(defaults.into_iter().skip(s.panes.len()));
-    s.panes.truncate(MAX_PANES);
+    s.panes = fill_panes(s.panes);
     s
+}
+
+/// Exactly MAX_PANES panes; the missing ones get the usual folders.
+fn fill_panes(mut panes: Vec<PaneS>) -> Vec<PaneS> {
+    let defaults = default_session().panes;
+    panes.extend(defaults.into_iter().skip(panes.len()));
+    panes.truncate(MAX_PANES);
+    panes
 }
 
 fn register(name: PCWSTR, proc: WNDPROC, style: WNDCLASS_STYLES) {
@@ -6650,7 +6725,16 @@ fn main() -> Result<()> {
         register(w!("ExpliteSpot"), Some(spot::spot_proc), WNDCLASS_STYLES(0));
         register(w!("ExpliteSticky"), Some(sticky::sticky_proc), WNDCLASS_STYLES(0));
 
-        let ses = start_session();
+        presets::load();
+        let mut ses = start_session();
+        // a preset marked for it opens at sign-in, where explite otherwise waits in the tray
+        let background = match presets::at_boot().filter(|_| background) {
+            Some(p) => {
+                ses = Session { panes: fill_panes(p.panes.clone()), ..ses.placed(p) };
+                false
+            }
+            None => background,
+        };
         THEME.set(theme::by_name(&ses.theme));
         // first run: the Windows display language
         LANG.set(i18n::from_code(&ses.lang).unwrap_or_else(|| i18n::from_langid(GetUserDefaultUILanguage())));
@@ -6779,6 +6863,9 @@ fn main() -> Result<()> {
                         if msg.hwnd != edit {
                             commit_rename(true);
                         }
+                    }
+                    if presets::naming().is_some_and(|edit| msg.hwnd != edit) {
+                        presets::end_naming(true);
                     }
                     if let Some(p) = pane_of(msg.hwnd) {
                         set_active(p);

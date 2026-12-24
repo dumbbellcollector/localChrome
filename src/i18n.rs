@@ -79,6 +79,16 @@ table! {
     TipMax => ["최대화 / 이전 크기", "Maximize / Restore", "最大化 / 元のサイズに戻す", "最大化 / 还原", "最大化 / 還原", "Agrandir / Restaurer", "Maximieren / Wiederherstellen", "Maximizar / Restaurar", "Ingrandisci / Ripristina"],
     TipClose => ["닫기", "Close", "閉じる", "关闭", "關閉", "Fermer", "Schließen", "Cerrar", "Chiudi"],
     TipTree => ["폴더 트리", "Folder tree", "フォルダー ツリー", "文件夹树", "資料夾樹", "Arborescence", "Ordnerbaum", "Árbol de carpetas", "Albero cartelle"],
+    TipPresetAdd => ["현재 상태를 프리셋으로 저장", "Save this window as a preset", "現在の状態をプリセットとして保存", "将当前状态保存为预设", "將目前狀態儲存為預設集", "Enregistrer cette fenêtre comme préréglage", "Dieses Fenster als Vorlage speichern", "Guardar esta ventana como preajuste", "Salva questa finestra come preset"],
+    PresetOpen => ["열기 (지금 탭을 바꿈)", "Open (replaces these tabs)", "開く (現在のタブを置き換え)", "打开（替换当前标签页）", "開啟（取代目前的索引標籤）", "Ouvrir (remplace ces onglets)", "Öffnen (ersetzt diese Tabs)", "Abrir (reemplaza estas pestañas)", "Apri (sostituisce queste schede)"],
+    PresetWindow => ["새 창에서 열기", "Open in new window", "新しいウィンドウで開く", "在新窗口中打开", "在新視窗中開啟", "Ouvrir dans une nouvelle fenêtre", "In neuem Fenster öffnen", "Abrir en una ventana nueva", "Apri in una nuova finestra"],
+    PresetJoin => ["이 창에 탭으로 추가", "Add its tabs to this window", "このウィンドウにタブとして追加", "将其标签页添加到此窗口", "將其索引標籤新增至此視窗", "Ajouter ses onglets à cette fenêtre", "Tabs zu diesem Fenster hinzufügen", "Añadir sus pestañas a esta ventana", "Aggiungi le schede a questa finestra"],
+    PresetSave => ["현재 상태로 덮어쓰기", "Overwrite with this window", "現在の状態で上書き", "用当前状态覆盖", "以目前狀態覆寫", "Remplacer par cette fenêtre", "Mit diesem Fenster überschreiben", "Sobrescribir con esta ventana", "Sovrascrivi con questa finestra"],
+    PresetRename => ["이름 바꾸기", "Rename", "名前の変更", "重命名", "重新命名", "Renommer", "Umbenennen", "Cambiar nombre", "Rinomina"],
+    PresetBoot => ["Windows 시작 시 열기", "Open when Windows starts", "Windows の起動時に開く", "Windows 启动时打开", "Windows 啟動時開啟", "Ouvrir au démarrage de Windows", "Beim Start von Windows öffnen", "Abrir al iniciar Windows", "Apri all'avvio di Windows"],
+    PresetDelete => ["삭제", "Delete", "削除", "删除", "刪除", "Supprimer", "Löschen", "Eliminar", "Elimina"],
+    PresetAsk => ["프리셋 \"{name}\"을(를) 삭제할까요?", "Delete the preset \"{name}\"?", "プリセット「{name}」を削除しますか?", "删除预设“{name}”？", "刪除預設集「{name}」？", "Supprimer le préréglage « {name} » ?", "Vorlage \"{name}\" löschen?", "¿Eliminar el preajuste \"{name}\"?", "Eliminare il preset \"{name}\"?"],
+    PresetUndo => ["직전 상태로 되돌리기", "Go back to before", "直前の状態に戻す", "恢复到之前的状态", "還原到先前的狀態", "Revenir à l'état précédent", "Vorherigen Zustand wiederherstellen", "Volver al estado anterior", "Torna allo stato precedente"],
     Favorites => ["즐겨찾기", "Favorites", "お気に入り", "收藏夹", "我的最愛", "Favoris", "Favoriten", "Favoritos", "Preferiti"],
     TipHelp => ["기능 둘러보기", "Feature tour", "機能ツアー", "功能导览", "功能導覽", "Visite guidée", "Funktionstour", "Recorrido guiado", "Tour guidato"],
 
@@ -273,7 +283,7 @@ mod tests {
         }
         assert!(TABLE.iter().flatten().all(|s| !s.is_empty()));
         // placeholders survive translation
-        for t in [T::TipSplit, T::Count, T::PaneN, T::InFolder, T::WalkOn, T::WalkDone, T::WalkUnread, T::NetSeen, T::KeyTaken, T::TabToGroup] {
+        for t in [T::TipSplit, T::Count, T::PaneN, T::InFolder, T::WalkOn, T::WalkDone, T::WalkUnread, T::NetSeen, T::KeyTaken, T::TabToGroup, T::PresetAsk] {
             let marks = |s: &str| (s.matches("{n}").count(), s.matches("{name}").count());
             assert!(TABLE[t as usize].iter().all(|s| marks(s) == marks(TABLE[t as usize][0])), "{t:?}");
         }
