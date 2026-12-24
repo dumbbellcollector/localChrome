@@ -1,22 +1,20 @@
 localChrome is a fork of [explite](https://github.com/Logoib/explite) by Logoib. On the first start it copies your explite settings, and it runs alongside explite.
 
-## What's new in 0.3.0
+## What's new in 0.4.0
 
-- **Presets**: save the tabs, groups, splits and window place as a button in the title bar, and bring them back with a click or when Windows starts.
-- **Path buttons** in the address bar, one per folder. Settings can turn them off.
-- **Right-click a layout button** to open the parent folders and the current one side by side.
-- **The mouse's back and forward buttons** work.
-- **An installer**, `localChrome-setup.exe`, that needs no administrator rights.
+- **Presets look like Chrome's tab groups**: a colored label each. Right-click one to change its name and color, and for the rest of its actions.
+- **One folder per pane**, with a × beside its name that closes the pane. `Ctrl+Shift+T` brings it back.
+- **Right-clicking a layout button** no longer adds tabs: each pane goes to its folder.
+- **Several tabs per pane** are now off. Settings > Address and tabs turns them on. If you had some open, the old list is kept in `%APPDATA%\localChrome\session-tabs.txt`.
+- Tab groups inside a pane are gone.
 
-## 0.3.0에서 달라진 점
+## 0.4.0에서 달라진 점
 
-localChrome은 Logoib의 [explite](https://github.com/Logoib/explite)를 바탕으로 만들었습니다. 처음 실행하면 explite의 설정을 가져오며, explite와 따로 설치됩니다.
-
-- **프리셋**: 탭, 그룹, 분할, 창 위치를 제목 줄의 버튼으로 저장하고, 클릭 한 번이나 Windows 시작 시 그대로 엽니다.
-- 주소 표시줄의 **경로 버튼**. 폴더마다 버튼이 하나씩 있고 설정에서 끌 수 있습니다.
-- **분할 버튼 오른쪽 클릭**으로 상위 폴더부터 지금 폴더까지 나란히 엽니다.
-- **마우스의 앞뒤 버튼**이 동작합니다.
-- 관리자 권한이 필요 없는 **설치 프로그램** `localChrome-setup.exe`.
+- **프리셋이 크롬의 탭 그룹처럼** 색 라벨로 보입니다. 오른쪽 클릭하면 이름과 색을 바꾸고 나머지 기능을 쓸 수 있습니다.
+- **칸마다 폴더 하나**이고, 이름 옆 ×를 누르면 그 칸이 닫힙니다. `Ctrl+Shift+T`로 다시 엽니다.
+- **분할 버튼 오른쪽 클릭**이 탭을 늘리지 않고 칸마다 폴더를 바로 엽니다.
+- **칸마다 탭 여러 개** 쓰기는 기본으로 꺼져 있습니다. 설정 > 주소와 탭에서 켭니다. 열어 둔 탭이 여러 개였다면 예전 목록이 `%APPDATA%\localChrome\session-tabs.txt`에 남아 있습니다.
+- 칸 안의 탭 그룹은 없앴습니다.
 
 ## Download · 내려받기
 

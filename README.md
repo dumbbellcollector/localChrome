@@ -32,11 +32,6 @@ A short tour opens on the first run, and the `?` button at the top right brings 
 <table>
 <tr>
 <td width="50%" valign="top">
-<picture><source media="(prefers-reduced-motion: reduce)" srcset=".github/readme/groups-still.svg"><img src=".github/readme/groups.svg" width="100%" alt="A tab becomes a group with a name and a color, more tabs join it, and a click on its label folds it down to a tab count"></picture>
-<br><b>Tab groups, as in Chrome</b><br>
-Right-click a tab to start a group, then name it and pick one of nine colors. Click the group's label to fold it down to a count of its tabs, and click it again to open it.
-</td>
-<td width="50%" valign="top">
 <picture><source media="(prefers-reduced-motion: reduce)" srcset=".github/readme/search-still.svg"><img src=".github/readme/search.svg" width="100%" alt="Four searches typed in turn, each leaving only the files that match"></picture>
 <br><b>Find any file by name</b><br>
 <a href="https://www.voidtools.com">Everything</a> is built in and searches the whole PC quickly. Narrow results by type, such as pdf or docx, or by date modified: today, the last 7 days, or a range of days on a calendar.
@@ -60,14 +55,14 @@ As with Spotlight on a Mac, press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Space</kbd
 <br><b>Color themes</b><br>
 Pick from light and dark themes in Settings. Tab corners can be round or square too.
 </td>
-<td></td>
 </tr>
 </table>
 
 - **The menus and icons you know**: folder views come from Windows itself, so the right-click menu is the one you already use.
 - **WSL and network folders**: type the address to open one. Register network and cloud folders in Settings to search them too; the first index takes longer the more folders there are.
 - **9 languages**: English, Korean, Japanese, Chinese (Simplified and Traditional), French, German, Spanish and Italian
-- **Presets**: `+` in the title bar saves the tabs, groups, splits and window place as a button. Click it to bring them all back. Right-click it to open in a new window, add to this window, open when Windows starts, and more.
+- **Presets**: `+` in the title bar saves the open folders, splits and window place under a colored label, the way Chrome shows tab groups. Click the label to bring them all back. Right-click it for its name and color, and to open it in a new window, add it to this window, or open it when Windows starts.
+- **One folder per pane**: the × beside the name closes the pane, and the others share its room. Settings can turn on several tabs in each pane.
 - **Path buttons**: click a folder's name in the address to go there, or the empty part to type. Settings can turn them off.
 - **Parent folders side by side**: right-click a layout button to open the parent folders and the current one, one per pane.
 - **Mouse back and forward buttons** move the pane under the cursor.
@@ -101,8 +96,8 @@ The moving pictures above are drawings made for this page. This is the program i
 |---|---|
 | `Alt+1` to `Alt+4` | Split into 1 to 4 panes |
 | `Alt+Arrow` | Move to the next pane |
-| `Ctrl+T` / `Ctrl+W` | New tab / close tab |
-| `Ctrl+Shift+T` | Reopen a closed tab |
+| `Ctrl+T` / `Ctrl+W` | Open the folder in one more pane / close the pane (a tab, with tabs on) |
+| `Ctrl+Shift+T` | Reopen a closed pane or tab |
 | `Ctrl+B` | Show or hide the folder tree |
 | `Ctrl+Shift+F` | File search |
 | `Ctrl+L` | Address bar |

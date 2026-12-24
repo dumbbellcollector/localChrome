@@ -1,4 +1,5 @@
-//! Presets: named arrangements of tabs, groups, splits and window place, as buttons in the title bar.
+//! Presets: named arrangements of folders, splits and window place, as coloured labels in the title bar, the
+//! way Chrome shows tab groups.
 //! They live in %APPDATA%\localChrome\presets.txt, apart from the session, so another localChrome window
 //! that saves its session cannot lose them.
 
@@ -7,6 +8,8 @@ use crate::*;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Preset {
     pub name: String,
+    /// 0xRRGGBB, one of COLORS
+    pub color: u32,
     /// opens when localChrome starts with Windows; at most one has it
     pub boot: bool,
     /// only its window, layout, panels and panes count, see Session::placed
@@ -15,12 +18,25 @@ pub struct Preset {
 
 /// Command-line word before the name of the preset a new window opens.
 pub const ARG: &str = "--preset";
+/// Chrome's group colours: blue, red, yellow, green, pink, purple, cyan, orange, grey (0xRRGGBB).
+pub const COLORS: [u32; 9] = [0x1A73E8, 0xD93025, 0xF9AB00, 0x1E8E3E, 0xD01884, 0xA142F4, 0x007B83, 0xFA903E, 0x5F6368];
+
+/// The first colour no preset in `list` has, or the next one in turn.
+fn next_color(list: &[Preset]) -> u32 {
+    COLORS.into_iter().find(|c| !list.iter().any(|p| p.color == *c)).unwrap_or(COLORS[list.len() % COLORS.len()])
+}
+
+/// Letters on a label of this colour: dark on the light ones.
+pub fn ink(c: u32) -> u32 {
+    if (c >> 16) * 299 + ((c >> 8) & 0xFF) * 587 + (c & 0xFF) * 114 > 150_000 { 0x202124 } else { 0xFFFFFF }
+}
+
 const HEAD: &str = "explite-presets\t1";
 
 fn to_text(list: &[Preset]) -> String {
     let mut out = format!("{HEAD}\n");
     for p in list {
-        out += &format!("preset\t{}\t{}\n{}", p.boot as u8, session::clean_name(&p.name), p.state.place_text());
+        out += &format!("preset\t{}\t{}\t#{:06X}\n{}", p.boot as u8, session::clean_name(&p.name), p.color, p.state.place_text());
     }
     out
 }
@@ -32,9 +48,12 @@ fn from_text(text: &str) -> Option<Vec<Preset>> {
     for chunk in body.split("\npreset\t").skip(1) {
         let (head, rest) = chunk.split_once('\n').unwrap_or((chunk, ""));
         let (boot, name) = head.trim_end_matches('\r').split_once('\t').unwrap_or(("0", head));
+        // files from before the colours have none
+        let (name, color) = name.split_once("\t#").unwrap_or((name, ""));
+        let color = u32::from_str_radix(color, 16).ok().filter(|c| COLORS.contains(c)).unwrap_or_else(|| next_color(&list));
         let Some(state) = Session::from_text(&format!("explite\t1\n{rest}")) else { continue };
         let boot = boot == "1" && !list.iter().any(|p| p.boot);
-        list.push(Preset { name: unique(name, list.iter().map(|p| p.name.as_str())), boot, state });
+        list.push(Preset { name: unique(name, list.iter().map(|p| p.name.as_str())), color, boot, state });
     }
     Some(list)
 }
@@ -62,8 +81,8 @@ thread_local! {
     static BEFORE: RefCell<Option<Session>> = const { RefCell::new(None) };
     /// this window was opened for a preset beside another one
     pub static EXTRA: Cell<bool> = const { Cell::new(false) };
-    /// the name being typed: (preset, edit box)
-    static NAMING: Cell<Option<(usize, HWND)>> = const { Cell::new(None) };
+    /// name of the preset last opened or saved here; its label is marked
+    static OPEN: RefCell<String> = const { RefCell::new(String::new()) };
     /// a preset is being put on screen; the shell handles clicks meanwhile
     static BUSY: Cell<bool> = const { Cell::new(false) };
 }
@@ -74,8 +93,8 @@ fn file() -> Option<PathBuf> {
 
 /// Reads the presets again; true when another window changed them.
 pub fn load() -> bool {
-    // a name box points into the list by place
-    if NAMING.get().is_some() {
+    // the card points into the list by place
+    if !CARD.get().is_invalid() {
         return false;
     }
     let Some(text) = file().and_then(|p| std::fs::read_to_string(p).ok()) else { return false };
@@ -105,12 +124,6 @@ fn save() {
     changed();
 }
 
-fn beep() {
-    unsafe {
-        MessageBeep(MB_ICONWARNING).ok();
-    }
-}
-
 fn changed() {
     relayout();
     if let Some(main) = app(|a| a.main) {
@@ -118,18 +131,25 @@ fn changed() {
     }
 }
 
-pub fn by_name(name: &str) -> Option<Session> {
-    LIST.with_borrow(|l| l.iter().find(|p| p.name == name).map(|p| p.state.clone()))
+/// The preset `name`, now the open one.
+pub fn take(name: &str) -> Option<Session> {
+    let st = LIST.with_borrow(|l| l.iter().find(|p| p.name == name).map(|p| p.state.clone()))?;
+    OPEN.set(name.into());
+    Some(st)
 }
 
 /// The preset to open when localChrome starts with Windows.
 pub fn at_boot() -> Option<Session> {
-    LIST.with_borrow(|l| l.iter().find(|p| p.boot).map(|p| p.state.clone()))
+    take(&LIST.with_borrow(|l| l.iter().find(|p| p.boot).map(|p| p.name.clone()))?)
 }
 
-/// Window text of preset `i`'s button.
-pub fn name(i: usize) -> String {
-    LIST.with_borrow(|l| l.get(i).map(|p| p.name.clone()).unwrap_or_default())
+/// How preset `i`'s label looks: its name, its colour, and whether it is the open one.
+pub fn look(i: usize) -> Option<(String, u32, bool)> {
+    LIST.with_borrow(|l| l.get(i).map(|p| (p.name.clone(), p.color, OPEN.with_borrow(|o| *o == p.name))))
+}
+
+pub fn boots(i: usize) -> bool {
+    LIST.with_borrow(|l| l.get(i).is_some_and(|p| p.boot))
 }
 
 /// The title bar's preset buttons between `left` and `right`.
@@ -138,7 +158,7 @@ pub fn bar(main: HWND, left: i32, right: i32) -> Vec<(Cmd, RECT)> {
     let top = (title_h() - h) / 2;
     let widths: Vec<i32> = unsafe {
         let dc = GetDC(Some(main));
-        let w = LIST.with_borrow(|l| l.iter().map(|p| text_width(dc, &p.name).min(s(140)) + s(20)).collect());
+        let w = LIST.with_borrow(|l| l.iter().map(|p| text_width(dc, &p.name).min(s(140)) + s(28)).collect());
         ReleaseDC(Some(main), dc);
         w
     };
@@ -163,77 +183,80 @@ pub fn bar(main: HWND, left: i32, right: i32) -> Vec<(Cmd, RECT)> {
     out
 }
 
-/// Saves the window as it is now under the open folder's name, and lets the user type another.
+/// Saves the window as it is now under the open folder's name, and opens its card to name and colour it.
 pub fn add() {
-    end_naming(true);
+    close_card();
     load();
     let Some(state) = snapshot() else { return };
     let label = app(|a| a.panes[a.active].tabs[a.panes[a.active].cur].label()).unwrap_or_default();
     let i = LIST.with_borrow_mut(|l| {
         let name = unique(&label, l.iter().map(|p| p.name.as_str()));
-        l.push(Preset { name, boot: false, state });
+        OPEN.set(name.clone());
+        l.push(Preset { name, color: next_color(l), boot: false, state });
         l.len() - 1
     });
     save();
-    start_naming(i);
+    open_card(i);
 }
 
-fn start_naming(i: usize) {
-    end_naming(true);
-    let Some((main, bar)) = app(|a| (a.main, a.bar.clone())) else { return };
-    let at = |c: Cmd| bar.iter().find(|b| b.0 == c).map(|b| b.1);
-    let Some(r) = at(Cmd::Preset(i)).or_else(|| at(Cmd::PresetMore)).or_else(|| at(Cmd::PresetAdd)) else { return };
-    let edit = child(w!("EDIT"), &name(i), WS_BORDER | WINDOW_STYLE(ES_AUTOHSCROLL as u32), main, 0);
-    unsafe {
-        let h = s(24);
-        let y = (r.top + r.bottom - h) / 2;
-        let _ = SetWindowPos(edit, Some(HWND_TOP), r.left, y, (r.right - r.left).max(s(140)), h, SWP_SHOWWINDOW);
-        let _ = SetFocus(Some(edit));
-    }
-    send(edit, EM_SETSEL, 0, -1);
-    NAMING.set(Some((i, edit)));
-}
-
-/// The box a preset's name is being typed in.
-pub fn naming() -> Option<HWND> {
-    NAMING.get().map(|n| n.1)
-}
-
-/// Ends typing a preset's name; an empty name keeps the old one.
-pub fn end_naming(keep: bool) {
-    let Some((i, edit)) = NAMING.take() else { return };
-    let typed = session::clean_name(&get_text(edit));
-    unsafe {
-        let _ = DestroyWindow(edit);
-    }
-    if keep && !typed.is_empty() && typed != name(i) {
-        LIST.with_borrow_mut(|l| {
-            let new = unique(&typed, l.iter().enumerate().filter(|(k, _)| *k != i).map(|(_, p)| p.name.as_str()));
-            if let Some(p) = l.get_mut(i) {
-                p.name = new;
+fn rename(i: usize, new: String) {
+    LIST.with_borrow_mut(|l| {
+        let Some(p) = l.get_mut(i) else { return };
+        OPEN.with_borrow_mut(|o| {
+            if *o == p.name {
+                o.clone_from(&new);
             }
         });
+        p.name = new;
+    });
+}
+
+/// The name in preset `i`'s card changed; an empty one keeps the last letters typed.
+pub fn typed(i: usize, name: &str) {
+    let name = session::clean_name(name);
+    if !name.is_empty() {
+        rename(i, name);
+        changed();
+    }
+}
+
+/// Preset `i`'s card closed: its name gets a number if another has the same, and what changed is saved.
+pub fn settle(i: usize) {
+    let new = LIST.with_borrow(|l| {
+        let name = &l.get(i)?.name;
+        Some(unique(name, l.iter().enumerate().filter(|(k, _)| *k != i).map(|(_, p)| p.name.as_str())))
+    });
+    let Some(new) = new else { return };
+    rename(i, new);
+    let text = LIST.with_borrow(|l| to_text(l));
+    if file().and_then(|p| std::fs::read_to_string(p).ok()).is_none_or(|t| t != text) {
         save();
     }
+}
+
+/// Gives preset `i` the colour `c`; its card saves it on closing.
+pub fn paint_in(i: usize, c: u32) {
+    LIST.with_borrow_mut(|l| l.get_mut(i).map(|p| p.color = c));
     changed();
-    if let Some((_, eb)) = active_eb() {
-        focus_view(&eb);
-    }
 }
 
 /// Puts preset `i` in this window in place of everything open.
 pub fn open(i: usize) {
-    if let Some(st) = LIST.with_borrow(|l| l.get(i).map(|p| p.state.clone())) {
-        replace(st);
+    let Some((name, st)) = LIST.with_borrow(|l| l.get(i).map(|p| (p.name.clone(), p.state.clone()))) else { return };
+    if replace(st) {
+        OPEN.set(name);
+        changed();
     }
 }
 
 /// Opens `st` and remembers what it replaced, so going back once more returns to it.
-fn replace(st: Session) {
-    let Some(before) = snapshot() else { return };
-    if apply(st, false) {
+fn replace(st: Session) -> bool {
+    let Some(before) = snapshot() else { return false };
+    let ok = apply(st, false);
+    if ok {
         BEFORE.set(Some(before));
     }
+    ok
 }
 
 /// Opens the folders of `st` in this window: beside the open tabs with `keep`, else in their place,
@@ -242,11 +265,10 @@ fn apply(st: Session, keep: bool) -> bool {
     if BUSY.replace(true) {
         return false;
     }
-    end_naming(true);
-    commit_rename(true);
     close_card();
+    commit_rename(true);
     close_pop();
-    let ok = put(st, keep);
+    let ok = put(if TABS.get() { st } else { st.single() }, keep);
     BUSY.set(false);
     if ok {
         relayout();
@@ -268,12 +290,7 @@ fn apply(st: Session, keep: bool) -> bool {
 }
 
 fn put(st: Session, keep: bool) -> bool {
-    let Some((main, hosts, base)) = app(|a| {
-        let base = a.panes.iter().flat_map(|p| &p.groups).map(|g| g.id).max().unwrap_or(0);
-        (a.main, a.panes.iter().map(|p| p.host).collect::<Vec<_>>(), if keep { base } else { 0 })
-    }) else {
-        return false;
-    };
+    let Some((main, hosts)) = app(|a| (a.main, a.panes.iter().map(|p| p.host).collect::<Vec<_>>())) else { return false };
     // added tabs only go in panes the preset shows
     let panes: Vec<PaneS> = if keep { st.panes.iter().take(st.n).cloned().collect() } else { fill_panes(st.panes.clone()) };
     // the tabs are made first, out of sight, so what is open stays until they are ready
@@ -282,7 +299,6 @@ fn put(st: Session, keep: bool) -> bool {
         let tabs = p.tabs.iter().filter_map(|t| {
             let mut tab = create_tab(*host, &t.path, main).ok()?;
             tab.name = t.name.clone();
-            tab.group = t.group.map(|g| g + base);
             Some(tab)
         });
         made.push(tabs.collect());
@@ -294,7 +310,6 @@ fn put(st: Session, keep: bool) -> bool {
     let old = app(|a| {
         a.tab_drag = None;
         a.tab_drop = None;
-        a.fold_anim = None;
         a.pending_select = None;
         let mut old = vec![];
         for ((pane, p), tabs) in a.panes.iter_mut().zip(&panes).zip(made) {
@@ -302,11 +317,8 @@ fn put(st: Session, keep: bool) -> bool {
             pane.cur = from + p.cur.min(tabs.len() - 1);
             if !keep {
                 old.append(&mut pane.tabs);
-                pane.groups.clear();
             }
             pane.tabs.extend(tabs);
-            pane.groups.extend(p.groups.iter().map(|g| Group { id: g.id + base, ..g.clone() }));
-            pane.tidy();
             pane.strip.clear();
             pane.crumbs.clear();
             pane.hover = None;
@@ -340,14 +352,14 @@ fn place_window(main: HWND, st: &Session) {
     }
 }
 
-/// The presets that have no room in the title bar. `edit` opens the chosen one's own menu.
+/// The presets that have no room in the title bar. `edit` opens the chosen one's card.
 pub fn more(edit: bool, pt: POINT) {
     let shown = app(|a| a.bar.iter().filter(|b| matches!(b.0, Cmd::Preset(_))).count()).unwrap_or(0);
     let items: Vec<_> =
         LIST.with_borrow(|l| l.iter().enumerate().skip(shown).map(|(i, p)| (i + 1, menu_text(&p.name), false)).collect());
     match popup(&items, pt) {
         0 => {}
-        i if edit => menu(i - 1, pt),
+        i if edit => open_card(i - 1),
         i => open(i - 1),
     }
 }
@@ -356,35 +368,28 @@ fn menu_text(name: &str) -> String {
     name.replace('&', "&&")
 }
 
-/// The menu of preset `i`.
-pub fn menu(i: usize, pt: POINT) {
+/// Whether action `id` of a card can do something now.
+pub fn can(id: usize) -> bool {
+    match id {
+        2 => TABS.get() || app(|a| a.layout.n < MAX_PANES) == Some(true),
+        5 => BEFORE.with_borrow(Option::is_some),
+        _ => true,
+    }
+}
+
+/// Does action `id` of preset `i`'s card, see CARD_ACTS.
+pub fn act(i: usize, id: usize) {
     let Some(p) = LIST.with_borrow(|l| l.get(i).cloned()) else { return };
-    let undo = BEFORE.with_borrow(Option::is_some);
-    let items = [
-        item(1, tr(T::PresetOpen)),
-        item(2, tr(T::PresetWindow)),
-        item(3, tr(T::PresetJoin)),
-        item(0, ""),
-        item(4, tr(T::PresetSave)),
-        item(5, tr(T::PresetRename)),
-        (6, tr(T::PresetBoot).into(), p.boot),
-        item(7, tr(T::PresetDelete)),
-        item(0, ""),
-        item(if undo { 8 } else { 0 }, tr(T::PresetUndo)),
-    ];
-    match popup(&items, pt) {
-        1 => replace(p.state),
-        2 => new_window(&p.name),
+    match id {
+        1 => new_window(&p.name),
+        2 => join(p.state),
         3 => {
-            apply(p.state, true);
-        }
-        4 => {
             if let Some(state) = snapshot() {
+                OPEN.set(p.name);
                 change(i, |p| p.state = state);
             }
         }
-        5 => start_naming(i),
-        6 => {
+        4 => {
             let on = !p.boot;
             LIST.with_borrow_mut(|l| l.iter_mut().for_each(|p| p.boot = false));
             change(i, |p| p.boot = on);
@@ -392,7 +397,8 @@ pub fn menu(i: usize, pt: POINT) {
                 tray::set_autostart(true);
             }
         }
-        7 => {
+        5 => undo_open(),
+        _ => {
             let ask = tr(T::PresetAsk).replace("{name}", &p.name);
             let Some(main) = app(|a| a.main) else { return };
             let yes = unsafe { MessageBoxW(Some(main), &HSTRING::from(ask), w!("localChrome"), MB_YESNO | MB_ICONQUESTION) };
@@ -401,8 +407,27 @@ pub fn menu(i: usize, pt: POINT) {
                 save();
             }
         }
-        8 => undo_open(),
-        _ => {}
+    }
+}
+
+/// Opens the folders of `st` beside the open ones: as tabs, or without tabs in more panes as far as they go.
+fn join(st: Session) {
+    if TABS.get() {
+        apply(st, true);
+        return;
+    }
+    let Some((before, n)) = snapshot().map(|s| (s.clone(), s.n)) else { return };
+    let (mut to, shown) = (n, st.n);
+    for (t, p) in st.single().panes.iter().take(shown).map(|p| &p.tabs[0]).zip(n..MAX_PANES) {
+        show_in(p, &t.path, t.name.clone());
+        to = p + 1;
+    }
+    BEFORE.set(Some(before));
+    set_layout(to);
+    set_active(n);
+    refresh_labels();
+    if let Some((_, eb)) = active_eb() {
+        focus_view(&eb);
     }
 }
 
@@ -418,7 +443,9 @@ pub fn add_menu(pt: POINT) {
 
 fn undo_open() {
     if let Some(st) = BEFORE.take() {
+        OPEN.set(String::new());
         replace(st);
+        changed();
     }
 }
 
@@ -440,18 +467,17 @@ mod tests {
     use super::*;
 
     fn preset(name: &str, boot: bool, dirs: &[&str]) -> Preset {
-        let tab = |p: &&str| TabS { path: (*p).into(), name: None, group: Some(2) };
-        let groups = vec![Group { id: 2, name: "과제".into(), color: 0x1A73E8, folded: false }];
+        let tab = |p: &&str| TabS { path: (*p).into(), name: None };
         let state = Session {
             window: Some((5, 6, 1200, 800, true)),
             n: 3,
             cols: vec![0.25, 0.75],
             search: (true, 333),
             active: 2,
-            panes: vec![PaneS { cur: 0, tabs: dirs.iter().map(tab).collect(), groups }],
+            panes: vec![PaneS { cur: 0, tabs: dirs.iter().map(tab).collect() }],
             ..default_session()
         };
-        Preset { name: name.into(), boot, state }
+        Preset { name: name.into(), color: COLORS[1], boot, state }
     }
 
     #[test]
@@ -459,6 +485,14 @@ mod tests {
         let list = vec![preset("여행", false, &["D:\\1 자료", "\\\\srv\\x"]), preset("사진", true, &["C:\\"])];
         assert_eq!(from_text(&to_text(&list)), Some(list));
         assert_eq!(from_text(&to_text(&[])), Some(vec![]));
+    }
+
+    #[test]
+    fn presets_from_before_the_colours_get_one_each() {
+        let old = "explite-presets\t1\npreset\t0\ta\npane\t0\ngroup\t1\t#1A73E8\t0\tG\ntab\tC:\\\t\t1\npreset\t1\tb\npane\t0\ntab\tD:\\\t\t\n";
+        let list = from_text(old).unwrap();
+        assert_eq!(list.iter().map(|p| (p.name.as_str(), p.color)).collect::<Vec<_>>(), [("a", COLORS[0]), ("b", COLORS[1])]);
+        assert_eq!(list[0].state.panes[0].tabs, [TabS { path: "C:\\".into(), name: None }]);
     }
 
     #[test]

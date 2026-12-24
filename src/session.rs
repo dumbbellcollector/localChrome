@@ -1,21 +1,18 @@
 //! Session file: a tab-separated text file under %APPDATA%\localChrome.
 //! Windows paths cannot hold tabs or newlines, and tab names are stripped of them.
 
-use crate::groups::{self, Group};
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct TabS {
     pub path: String,
     pub name: Option<String>,
-    pub group: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct PaneS {
     pub cur: usize,
     pub tabs: Vec<TabS>,
-    pub groups: Vec<Group>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -42,10 +39,12 @@ pub struct Session {
     pub intro: bool,
     /// play the window's motions (Windows' own animation setting can still turn them off)
     pub motion: bool,
-    /// tabs and group labels with round corners
+    /// tabs and preset labels with round corners
     pub round: bool,
     /// the address row shows each folder of the path as a button
     pub crumbs: bool,
+    /// a pane can hold several tabs
+    pub tabs: bool,
     /// closing the window keeps localChrome in the tray
     pub tray: bool,
     /// the note that the closed window stays in the tray was shown
@@ -77,6 +76,7 @@ impl Session {
         out += &format!("motion\t{}\n", self.motion as u8);
         out += &format!("round\t{}\n", self.round as u8);
         out += &format!("crumbs\t{}\n", self.crumbs as u8);
+        out += &format!("tabs\t{}\n", self.tabs as u8);
         out += &format!("tray\t{}\t{}\n", self.tray as u8, self.tray_told as u8);
         out += &format!("searchopt\t{}\n", self.opts.map(|b| if b { '1' } else { '0' }).iter().collect::<String>());
         for (code, a, b) in &self.keys {
@@ -98,13 +98,9 @@ impl Session {
         out += &format!("active\t{}\n", self.active);
         for p in &self.panes {
             out += &format!("pane\t{}\n", p.cur);
-            for g in &p.groups {
-                out += &format!("group\t{}\t#{:06X}\t{}\t{}\n", g.id, g.color, g.folded as u8, clean_name(&g.name));
-            }
             for t in &p.tabs {
                 let name = t.name.as_deref().map(clean_name).unwrap_or_default();
-                let g = t.group.map(|g| g.to_string()).unwrap_or_default();
-                out += &format!("tab\t{}\t{}\t{g}\n", t.path, name);
+                out += &format!("tab\t{}\t{}\n", t.path, name);
             }
         }
         out
@@ -114,6 +110,15 @@ impl Session {
     pub fn placed(self, at: Session) -> Session {
         let Session { window, n, cols, row, rows, tree, search, active, panes, .. } = at;
         Session { window, n, cols, row, rows, tree, search, active, panes, ..self }
+    }
+
+    /// Only the open tab of each pane.
+    pub fn single(mut self) -> Session {
+        for p in &mut self.panes {
+            p.tabs = vec![p.tabs.swap_remove(p.cur)];
+            p.cur = 0;
+        }
+        self
     }
 
     /// Returns None for a missing header; unknown or malformed lines are skipped.
@@ -140,6 +145,7 @@ impl Session {
             motion: true,
             round: true,
             crumbs: true,
+            tabs: false,
             tray: true,
             tray_told: false,
             opts: [false; 4],
@@ -185,6 +191,7 @@ impl Session {
                 Some("motion") => s.motion = flag(f.next()),
                 Some("round") => s.round = flag(f.next()),
                 Some("crumbs") => s.crumbs = flag(f.next()),
+                Some("tabs") => s.tabs = flag(f.next()),
                 Some("tray") => (s.tray, s.tray_told) = (flag(f.next()), flag(f.next())),
                 Some("searchopt") => {
                     let v: Vec<bool> = f.next().unwrap_or("").chars().map(|c| c == '1').collect();
@@ -198,23 +205,12 @@ impl Session {
                     let (a, b) = (k(), k());
                     s.keys.push((code, a, b));
                 }
-                Some("pane") => s.panes.push(PaneS { cur: num(f.next(), 0).max(0) as usize, tabs: vec![], groups: vec![] }),
-                Some("group") => {
-                    let (Some(id), Some(p)) = (f.next().and_then(|x| x.parse().ok()), s.panes.last_mut()) else { continue };
-                    // "#RRGGBB"; older files hold an index into COLORS
-                    let color = match f.next() {
-                        Some(x) if x.starts_with('#') => u32::from_str_radix(&x[1..], 16).unwrap_or(0) & 0xFF_FFFF,
-                        x => groups::COLORS[num(x, 0).max(0) as usize % groups::COLORS.len()],
-                    };
-                    let folded = flag(f.next());
-                    p.groups.push(Group { id, name: f.next().unwrap_or("").to_string(), color, folded });
-                }
+                Some("pane") => s.panes.push(PaneS { cur: num(f.next(), 0).max(0) as usize, tabs: vec![] }),
                 Some("tab") => {
                     let (Some(path), Some(p)) = (f.next(), s.panes.last_mut()) else { continue };
                     let name = f.next().filter(|n| !n.is_empty()).map(str::to_string);
-                    let group = f.next().and_then(|x| x.parse().ok());
                     if !path.is_empty() {
-                        p.tabs.push(TabS { path: path.into(), name, group });
+                        p.tabs.push(TabS { path: path.into(), name });
                     }
                 }
                 _ => {}
@@ -223,17 +219,6 @@ impl Session {
         s.panes.retain(|p| !p.tabs.is_empty());
         for p in &mut s.panes {
             p.cur = p.cur.min(p.tabs.len() - 1);
-            // a group's tabs stay together, and the open tab is never folded away
-            let mut of: Vec<Option<u32>> = p.tabs.iter().map(|t| t.group.filter(|g| p.groups.iter().any(|x| x.id == *g))).collect();
-            groups::fix(&mut of);
-            for (t, g) in p.tabs.iter_mut().zip(of) {
-                t.group = g;
-            }
-            p.groups.retain(|g| p.tabs.iter().any(|t| t.group == Some(g.id)));
-            let open = p.tabs[p.cur].group;
-            for g in &mut p.groups {
-                g.folded &= Some(g.id) != open;
-            }
         }
         (!s.panes.is_empty()).then_some(s)
     }
@@ -257,6 +242,16 @@ fn adopt(old: &Path, new: &Path) {
     if let Ok(p) = std::fs::read_to_string(old.join("presets.txt")) {
         // starting with Windows is registered per program, so no preset is marked for it yet
         let _ = std::fs::write(new.join("presets.txt"), p.replace("\npreset\t1\t", "\npreset\t0\t"));
+    }
+}
+
+/// Tabs are off unless the user turns them on. A session from before that may have several in a pane, which will
+/// not show, so its file is kept once as session-tabs.txt.
+pub fn keep_tabs() {
+    let (Some(f), Some(s)) = (file(), load()) else { return };
+    let kept = f.with_file_name("session-tabs.txt");
+    if !s.tabs && s.panes.iter().any(|p| p.tabs.len() > 1) && !kept.exists() {
+        let _ = std::fs::copy(f, kept);
     }
 }
 
@@ -296,6 +291,7 @@ mod tests {
             motion: false,
             round: false,
             crumbs: false,
+            tabs: true,
             tray: false,
             tray_told: true,
             opts: [true, false, true, false],
@@ -304,19 +300,17 @@ mod tests {
                 PaneS {
                     cur: 1,
                     tabs: vec![
-                        TabS { path: "C:\\Users".into(), name: None, group: None },
-                        TabS { path: "\\\\wsl.localhost\\Ubuntu-24.04\\home".into(), name: Some("리눅스 홈".into()), group: Some(4) },
-                        TabS { path: "C:\\".into(), name: None, group: Some(4) },
+                        TabS { path: "C:\\Users".into(), name: None },
+                        TabS { path: "\\\\wsl.localhost\\Ubuntu-24.04\\home".into(), name: Some("리눅스 홈".into()) },
+                        TabS { path: "C:\\".into(), name: None },
                     ],
-                    groups: vec![Group { id: 4, name: "과제 A".into(), color: 0x123456, folded: false }],
                 },
                 PaneS {
                     cur: 0,
                     tabs: vec![
-                        TabS { path: "::{20D04FE0-3AEA-1069-A2D8-08002B30309D}".into(), name: None, group: None },
-                        TabS { path: "D:\\".into(), name: None, group: Some(5) },
+                        TabS { path: "::{20D04FE0-3AEA-1069-A2D8-08002B30309D}".into(), name: None },
+                        TabS { path: "D:\\".into(), name: None },
                     ],
-                    groups: vec![Group { id: 5, name: String::new(), color: groups::COLORS[0], folded: true }],
                 },
             ],
         }
@@ -367,13 +361,10 @@ mod tests {
     }
 
     #[test]
-    fn groups_come_back_whole() {
-        // tab 3 is cut off from group 1, tab 2 names a group that was never written, and the open tab's group is folded
-        let s = Session::from_text("explite\t1\npane\t0\ngroup\t1\t3\t1\tA\ngroup\t8\t0\t0\t\ntab\tC:\\a\t\t1\ntab\tC:\\b\t\t9\ntab\tC:\\c\t\t1\n").unwrap();
-        let p = &s.panes[0];
-        assert_eq!(p.tabs.iter().map(|t| t.group).collect::<Vec<_>>(), [Some(1), None, None]);
-        assert_eq!(p.groups, vec![Group { id: 1, name: "A".into(), color: groups::COLORS[3], folded: false }]);
-        let s = Session::from_text("explite\t1\npane\t0\ngroup\t1\t#00ff80\t0\t\ntab\tC:\\a\t\t1\n").unwrap();
-        assert_eq!(s.panes[0].groups[0].color, 0x00FF80);
+    fn one_folder_per_pane_without_tabs() {
+        let s = sample().single();
+        assert_eq!(s.panes.iter().map(|p| (p.cur, p.tabs.len())).collect::<Vec<_>>(), [(0, 1), (0, 1)]);
+        assert_eq!(s.panes[0].tabs[0].path, "\\\\wsl.localhost\\Ubuntu-24.04\\home");
+        assert!(!Session::from_text("explite\t1\npane\t0\ntab\tC:\\\n").unwrap().tabs, "tabs are off until turned on");
     }
 }
