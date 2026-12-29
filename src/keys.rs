@@ -24,6 +24,7 @@ pub enum Act {
     Forward,
     Up,
     Refresh,
+    NewFolder,
     /// the key's digit picks the 1..4 pane layout
     LayoutN,
     Tree,
@@ -34,7 +35,7 @@ pub enum Act {
 }
 
 /// (action, session code, default keys), in settings order.
-pub const ACTS: [(Act, &str, [u32; 2]); 21] = [
+pub const ACTS: [(Act, &str, [u32; 2]); 22] = [
     (Act::NewTab, "newtab", [CTRL | 0x54, CTRL | SHIFT | 0x44]), // T, Shift+D
     (Act::ReopenTab, "reopentab", [CTRL | SHIFT | 0x54, 0]),
     (Act::CloseTab, "closetab", [CTRL | SHIFT | 0x57, CTRL | 0x57]), // W
@@ -51,6 +52,7 @@ pub const ACTS: [(Act, &str, [u32; 2]); 21] = [
     (Act::Forward, "forward", [ALT | SHIFT | 0x27, SHIFT | 0x08]),
     (Act::Up, "up", [ALT | SHIFT | 0x26, 0]),
     (Act::Refresh, "refresh", [0x74, CTRL | 0x52]), // F5, R
+    (Act::NewFolder, "newfolder", [CTRL | SHIFT | 0x4E, 0]), // N
     (Act::LayoutN, "layoutn", [ALT | 0x31, 0]),
     (Act::Tree, "tree", [CTRL | 0x42, 0]),           // B
     (Act::Search, "search", [CTRL | SHIFT | 0x46, 0]), // F
@@ -220,6 +222,7 @@ mod tests {
         assert_eq!(find(&map, ALT | 0x32), Some((Act::LayoutN, 2)));
         assert_eq!(find(&map, ALT | SHIFT | 0xBD), Some((Act::SplitH, 0)));
         assert_eq!(find(&map, 0x74), Some((Act::Refresh, 0)));
+        assert_eq!(find(&map, CTRL | SHIFT | 0x4E), Some((Act::NewFolder, 0)));
         assert!(function_key(0x74) && !function_key(0x08));
         assert_eq!(find(&map, CTRL | 0x30), None);
         assert_eq!(find(&map, CTRL | ALT | 0x20), Some((Act::Spotlight, 0)));

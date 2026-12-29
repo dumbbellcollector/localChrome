@@ -1,22 +1,14 @@
 localChrome is a fork of [explite](https://github.com/Logoib/explite) by Logoib. On the first start it copies your explite settings, and it runs alongside explite.
 
-## What's new in 0.6.0
+## What's new in 0.7.0
 
-- **A preset that is already open comes to the front** instead of opening again.
-- **F5 and Ctrl+R refresh** the folder. Settings > Shortcuts can change the keys.
-- **A new icon**: two Ls, the line a folder tree draws, stepping in to the one folder they lead to.
-- **The taskbar shows the preset's name**, or without a preset the folder last used, instead of "localChrome".
-- **Smaller status icons** for OneDrive and other cloud folders.
-- A folder localChrome has no permission for can be opened in Windows Explorer from the message.
+- **Ctrl+Shift+N makes a new folder**, ready to be named, as in Windows Explorer. Settings > Shortcuts can change the key.
+- **Right-click a folder in the address row** and choose **Open in new window** to open it in a window of its own.
 
-## 0.6.0에서 달라진 점
+## 0.7.0에서 달라진 점
 
-- **이미 열린 프리셋을 누르면** 새로 열지 않고 그 창이 앞으로 나옵니다.
-- **F5와 Ctrl+R로 새로 고침**합니다. 설정 > 단축키에서 바꿀 수 있습니다.
-- **새 아이콘**: 폴더 트리의 가지이기도 한 L이 겹겹이 안으로 들어가 폴더 하나에 닿습니다.
-- **작업 표시줄에 프리셋 이름**이 나옵니다. 프리셋이 아니면 마지막에 쓴 폴더 이름이 나옵니다.
-- 원드라이브 같은 클라우드 폴더의 **상태 아이콘이 작아졌습니다**.
-- localChrome에 권한이 없는 폴더는 안내 창에서 바로 Windows 탐색기로 열 수 있습니다.
+- **Ctrl+Shift+N으로 새 폴더**를 만들고 바로 이름을 적습니다. 설정 > 단축키에서 바꿀 수 있습니다.
+- **주소창의 폴더 이름을 우클릭**하고 **새 창에서 열기**를 누르면 그 폴더가 새 창으로 열립니다.
 
 ## Download · 내려받기
 

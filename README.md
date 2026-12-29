@@ -63,7 +63,7 @@ Pick from light and dark themes in Settings. Tab corners can be round or square 
 - **9 languages**: English, Korean, Japanese, Chinese (Simplified and Traditional), French, German, Spanish and Italian
 - **Presets**: `+` in the title bar saves the open folders, splits and window place under a colored label, the way Chrome shows tab groups. Click the label to open it all in a new window, or to bring that window to the front when it is already open. Right-click it for its name and color, and to put it in this window instead, add it to this window, or open it when Windows starts.
 - **One folder per pane**: name, path and × share one line. The deeper a folder, the stronger its color in the path, the same in every pane. The × closes the pane, and the others share its room. Settings can turn on several tabs in each pane.
-- **Path buttons**: click a folder's name in the address to go there, or the empty part to type. Settings can turn them off.
+- **Path buttons**: click a folder's name in the address to go there, right-click it to open it in a new window, or click the empty part to type. Settings can turn them off.
 - **Parent folders side by side**: right-click a layout button to open the parent folders and the current one, one per pane.
 - **Mouse back and forward buttons** move the pane under the cursor.
 
@@ -99,6 +99,7 @@ The moving pictures above are drawings made for this page. This is the program i
 | `Ctrl+T` / `Ctrl+W` | Open the folder in one more pane / close the pane (a tab, with tabs on) |
 | `Ctrl+Shift+T` | Reopen a closed pane or tab |
 | `F5` / `Ctrl+R` | Refresh the folder |
+| `Ctrl+Shift+N` | New folder |
 | `Ctrl+B` | Show or hide the folder tree |
 | `Ctrl+Shift+F` | File search |
 | `Ctrl+L` | Address bar |

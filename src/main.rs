@@ -1198,6 +1198,7 @@ impl Cmd {
             Cmd::Forward => keys::Act::Forward,
             Cmd::Up => keys::Act::Up,
             Cmd::Refresh => keys::Act::Refresh,
+            Cmd::NewFolder => keys::Act::NewFolder,
             Cmd::Search => keys::Act::Search,
             Cmd::Tree => keys::Act::Tree,
             _ => return tr(t).into(),
@@ -2981,7 +2982,32 @@ fn item(id: usize, text: &str) -> (usize, String, bool) {
     (id, text.into(), false)
 }
 
-fn tab_menu(p: usize, t: usize, pt: POINT) {
+/// The menu of folder `i` in the address row: the folder in a window of its own and, without a tab strip, the
+/// tab's menu too. The "…" that stands for several folders has no first part.
+fn crumb_menu(p: usize, i: usize, pt: POINT) {
+    let Some(Some(target)) = app(|a| a.panes[p].crumbs.get(i).map(|c| c.0.clone())) else { return };
+    let mut items = if target.is_empty() { vec![] } else { vec![item(7, tr(T::OpenWindow))] };
+    if !TABS.get() {
+        if !items.is_empty() {
+            items.push(item(0, ""));
+        }
+        items.extend(tab_items());
+    }
+    if items.is_empty() {
+        return;
+    }
+    match popup(&items, pt) {
+        7 => {
+            let started = std::env::current_exe().and_then(|exe| std::process::Command::new(exe).args([WINDOW_ARG, &target]).spawn());
+            if started.is_err() {
+                beep();
+            }
+        }
+        c => tab_act(p, 0, c),
+    }
+}
+
+fn tab_items() -> Vec<(usize, String, bool)> {
     let mut items = vec![
         item(1, &with_keys(tr(T::TabNew), keys::Act::NewTab, "\t", "")),
         item(5, tr(T::TabDup)),
@@ -2996,7 +3022,16 @@ fn tab_menu(p: usize, t: usize, pt: POINT) {
         // a double-click there opens the folder instead of renaming
         items[0].1 = tr(T::TabRename).split('\t').next().unwrap_or_default().into();
     }
-    match popup(&items, pt) {
+    items
+}
+
+fn tab_menu(p: usize, t: usize, pt: POINT) {
+    tab_act(p, t, popup(&tab_items(), pt));
+}
+
+/// Does what was picked from tab_items().
+fn tab_act(p: usize, t: usize, picked: usize) {
+    match picked {
         1 => new_tab(p, None),
         6 => reopen_tab(p),
         5 => duplicate_tab(p, t),
@@ -5180,6 +5215,7 @@ fn act_text(a: keys::Act) -> T {
         Act::Forward => T::TipForward,
         Act::Up => T::TipUp,
         Act::Refresh => T::TipRefresh,
+        Act::NewFolder => T::TipNewFolder,
         Act::LayoutN => T::ActLayoutN,
         Act::Tree => T::TipTree,
         Act::Search => T::TipSearch,
@@ -5890,6 +5926,7 @@ fn run_act(act: keys::Act, n: usize, p: usize) {
         Act::Forward => navigate(SBSP_NAVIGATEFORWARD),
         Act::Up => navigate(SBSP_PARENT),
         Act::Refresh => refresh_view(),
+        Act::NewFolder => new_folder(),
         Act::LayoutN if n <= MAX_PANES => set_layout(n),
         Act::LayoutN => {}
         Act::Tree => toggle_tree(),
@@ -6288,7 +6325,8 @@ extern "system" fn pane_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LR
                         (WM_LBUTTONUP, Some(TabHit::Close(t))) | (WM_MBUTTONUP, Some(TabHit::Tab(t) | TabHit::Close(t))) => close_tab(p, t),
                         (WM_RBUTTONUP, Some(TabHit::Tab(t) | TabHit::Close(t))) => tab_menu(p, t, screen_pt(hwnd, x, y)),
                         // without a tab its menu is on the address row
-                        (WM_RBUTTONUP, Some(TabHit::Crumb(_) | TabHit::Addr)) if !TABS.get() => tab_menu(p, 0, screen_pt(hwnd, x, y)),
+                        (WM_RBUTTONUP, Some(TabHit::Crumb(i))) => crumb_menu(p, i, screen_pt(hwnd, x, y)),
+                        (WM_RBUTTONUP, Some(TabHit::Addr)) if !TABS.get() => tab_menu(p, 0, screen_pt(hwnd, x, y)),
                         // the button-down already made this pane active
                         (WM_LBUTTONUP, Some(TabHit::Crumb(i))) => crumb_click(p, i),
                         (WM_LBUTTONUP, Some(TabHit::Addr)) => edit_address(p),
@@ -6449,6 +6487,9 @@ fn default_session() -> Session {
     }
 }
 
+/// Before a folder on the command line: a window with that folder alone.
+const WINDOW_ARG: &str = "--window";
+
 /// Command-line folders win over the saved session; each opens in its own pane.
 fn start_session() -> Session {
     let mut args: Vec<String> = std::env::args().skip(1).filter(|a| a != tray::ARG).take(MAX_PANES).collect();
@@ -6457,15 +6498,18 @@ fn start_session() -> Session {
         presets::EXTRA.set(true);
         if let Some(p) = args.get(1).and_then(|name| presets::take(name)) {
             s = s.placed(p);
-            s.window = s.window.map(|(x, y, w, h, max)| {
-                let (x, y) = presets::step_aside((x, y), &open_windows());
-                (x, y, w, h, max)
-            });
+            s.step_aside();
         }
         args.clear();
     }
+    let alone = args.len() > 1 && args[0] == WINDOW_ARG;
+    if alone {
+        presets::EXTRA.set(true);
+        args.remove(0);
+        s.step_aside();
+    }
     if !args.is_empty() {
-        s.n = args.len().max(2);
+        s.n = if alone { 1 } else { args.len().max(2) };
         s.cols.clear();
         for (i, a) in args.iter().enumerate() {
             let pane = PaneS { cur: 0, tabs: vec![TabS { path: a.clone(), name: None }] };
@@ -6478,6 +6522,15 @@ fn start_session() -> Session {
     }
     s.panes = fill_panes(s.panes);
     s
+}
+
+impl Session {
+    /// Moves the window off the ones already open.
+    fn step_aside(&mut self) {
+        if let Some((x, y, ..)) = &mut self.window {
+            (*x, *y) = presets::step_aside((*x, *y), &open_windows());
+        }
+    }
 }
 
 /// Top left corners of the localChrome windows on the screen.

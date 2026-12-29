@@ -127,6 +127,7 @@ table! {
     EngineNoRequest => ["검색 엔진이 요청을 받지 않았습니다", "The search engine did not take the request", "検索エンジンが要求を受け付けませんでした", "搜索引擎未接受请求", "搜尋引擎未接受要求", "Le moteur de recherche n'a pas accepté la requête", "Das Suchmodul hat die Anfrage nicht angenommen", "El motor de búsqueda no aceptó la solicitud", "Il motore di ricerca non ha accettato la richiesta"],
     ReadFail => ["검색 결과를 읽지 못했습니다", "Could not read the search results", "検索結果を読み取れませんでした", "无法读取搜索结果", "無法讀取搜尋結果", "Impossible de lire les résultats", "Suchergebnisse konnten nicht gelesen werden", "No se pudieron leer los resultados", "Impossibile leggere i risultati"],
 
+    OpenWindow => ["새 창에서 열기", "Open in new window", "新しいウィンドウで開く", "在新窗口中打开", "在新視窗中開啟", "Ouvrir dans une nouvelle fenêtre", "In neuem Fenster öffnen", "Abrir en una ventana nueva", "Apri in una nuova finestra"],
     TabNew => ["새 탭", "New tab", "新しいタブ", "新建标签页", "新增索引標籤", "Nouvel onglet", "Neuer Tab", "Nueva pestaña", "Nuova scheda"],
     TabDup => ["탭 복제", "Duplicate tab", "タブを複製", "复制标签页", "複製索引標籤", "Dupliquer l'onglet", "Tab duplizieren", "Duplicar pestaña", "Duplica scheda"],
     TabRename => ["탭 이름 바꾸기\t더블클릭", "Rename tab\tDouble-click", "タブ名を変更\tダブルクリック", "重命名标签页\t双击", "重新命名索引標籤\t按兩下", "Renommer l'onglet\tDouble-clic", "Tab umbenennen\tDoppelklick", "Cambiar nombre\tDoble clic", "Rinomina scheda\tDoppio clic"],
